@@ -29,11 +29,11 @@ export default defineConfig({
   // view draws at 0.25x, phones at 0.5x and the long flights are warped: on a 4-core sandbox
   // the full suite (388 tests, CI=1) ran 27.2 min on 2 workers and 23.1 min on 3, all green,
   // while main's CI was being cancelled at its 30 min limit with every test passing (2026-11-23).
-  // perf and devices still run alone after everything else (one test file each).
-  // A fourth worker (all of CI's 4 vCPUs) paid again once the suite reached 425 tests: main's CI on
-  // 57141ad was cancelled at 30 min twice with 402 and 418 green; here the phone project ran 6.0 min
-  // on 3 workers and 5.5 on 4, all green (2026-11-28).
-  workers: process.env.CI ? 4 : undefined,
+  // perf still runs alone after everything else; devices runs after it (see its project).
+  // A fourth worker does not pay (2026-11-28): the phone project alone ran 6.0 -> 5.5 min, but the
+  // full suite on 4 starved SwiftShader: stabilized.spec's callout was cut off on CI (both attempts)
+  // and night.spec / sun.spec pixel reads timed out here.
+  workers: process.env.CI ? '75%' : undefined,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: 'http://localhost:4173',
