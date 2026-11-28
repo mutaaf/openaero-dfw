@@ -72,8 +72,9 @@ job limit to 30 min and the ILS autoland test's wall allowance to 180 s.
 
 ## Devices (ticket 0044)
 
-`tests/e2e/devices.spec.js`, its own `devices` Playwright project, alone after `perf`:
-`npx playwright test --project=devices --no-deps`. Each size boots, taps Fly, then flies the
+`tests/e2e/devices.spec.js`, its own `devices` Playwright project, after `perf` (in CI its sizes
+fly side by side since 2026-11-28, so record numbers for this table from the solo run):
+`npx playwright test --project=devices --no-deps --workers=1`. Each size boots, taps Fly, then flies the
 default KDFW 35C final for 5 s by touch (60% power, a little nose-up) under a 4x CPU throttle
 (CDP `Emulation.setCPUThrottlingRate`), DPR 1, tiles stubbed. It asserts no console errors,
 no page scroll, HUD boxes clear of each other, the horizon box and the tapes, and every
