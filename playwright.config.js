@@ -30,7 +30,10 @@ export default defineConfig({
   // the full suite (388 tests, CI=1) ran 27.2 min on 2 workers and 23.1 min on 3, all green,
   // while main's CI was being cancelled at its 30 min limit with every test passing (2026-11-23).
   // perf and devices still run alone after everything else (one test file each).
-  workers: process.env.CI ? '75%' : undefined,
+  // A fourth worker (all of CI's 4 vCPUs) paid again once the suite reached 425 tests: main's CI on
+  // 57141ad was cancelled at 30 min twice with 402 and 418 green; here the phone project ran 6.0 min
+  // on 3 workers and 5.5 on 4, all green (2026-11-28).
+  workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: 'http://localhost:4173',
@@ -54,7 +57,11 @@ export default defineConfig({
     { name: 'perf', testMatch: /perf\.spec/, dependencies: ['desktop', 'phone', 'device-layout'], use: { ...DESKTOP, deviceScaleFactor: 1 } },
     // The device-class probe (0044): iPhone, iPad and Pixel sizes, touch, 4x CPU throttle.
     // After perf, so its throttled frames never share the CPU with the probe or a flight test.
-    { name: 'devices', testMatch: /devices\.spec/, dependencies: ['perf'], use: { launchOptions: { args: GL_ARGS } } },
+    // Its sizes fly side by side (fullyParallel): it asserts layout and that frames came (> 5), not
+    // frame times, and one at a time it held three of four workers idle for ~2 min at the end of CI's
+    // run (2.1 -> 1.5 min here on 3 workers). Its numbers for docs/PERF.md come from the solo run
+    // (`--project=devices --no-deps --workers=1`).
+    { name: 'devices', testMatch: /devices\.spec/, dependencies: ['perf'], fullyParallel: true, use: { launchOptions: { args: GL_ARGS } } },
     // The device sizes' layout-only checks (credits, short-phone tapes: no flight, no frame times)
     // run in the parallel phase. In devices.spec.js they were 17 tests run one at a time after perf
     // while two workers sat idle: ~40 s of CI's wall clock on a normal runner, ~1 min on a slow one
