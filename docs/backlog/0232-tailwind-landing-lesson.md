@@ -1,12 +1,12 @@
 ---
 id: 0232
 title: Tailwind landing lesson at Addison: the same final, a longer float and roll, and the call to go around
-status: ready
+status: shipped
 priority: P2
 size: M
 lens: content
 created: 2026-11-29
-pr:
+pr: 343
 ---
 
 ## Why

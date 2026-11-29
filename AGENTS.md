@@ -993,6 +993,9 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-11-29 (0232): 200.95 kB (the tailwind landing's mission entry and blurb, currentWeather's lesson air, refreshWeather's airspeed keep before the
+start, its refreshWeather on the chunk's arrival, the flap lever stepping up in its go-around and createShortField's tailwind argument, +0.20 kB over 0231's 200.75; the scenario wind, the go-around call and the card's words are
+shortField.js's lazy chunk). ~50 B of headroom: the next boot feature trims first.
 2026-11-28 (0231): 200.75 kB (phone tilt steering's boot wiring: the Options toggle, its permission ask inside the tap, setTilt/showTilt,
 the live gate, combineTargets' tilt rank and the snapshot's tilt, +0.41 kB over 0229's 200.34; the mapping and the sensor are tilt.js's lazy chunk).
 2026-11-26 (0228): 200.34 kB (the gamepad rumble: pollGamepad's two arguments, the Vibrate toggle bound on every screen and

@@ -20,9 +20,10 @@
 // chunk, loaded with the mission (main.js startDrills). Pure (no THREE, no DOM): tests/unit/shortField.test.js,
 // tests/flight/shortField.test.js.
 import { curve, letterGrade } from './landing.js';
-import { DRILL_TEXT, RANK } from './coach.js';
+import { DRILL_TEXT, RANK, TOUCH_WORDS } from './coach.js';
 // Only symbols main.js already imports: a lazy chunk importing one it doesn't grows the boot chunk's exports.
 import { M_TO_FT, FT_TO_M } from './constants.js';
+import { scenarioWeather } from './weather.js';
 
 export const SHORT_FIELD_KEY = 'kads_16_short_field';
 // POH Section 4: 61 KIAS with flaps 30 until the flare.
@@ -104,13 +105,58 @@ Object.assign(DRILL_TEXT, SF_TEXT);
 // replace the landing coach's "Touchdown! Hold the brakes" (the BRAKES button is a toggle, and here it is the lesson).
 Object.assign(RANK, { sfIdle: 4 });
 
+// The tailwind lesson's (0232). The go-around is POH Section 4's BALKED LANDING: throttle full, flaps to 20°, climb at
+// 60 KIAS; one step at a time, as the low-ceiling missed approach coaches it (lowIfr.js ma*).
+Object.assign(DRILL_TEXT, {
+  twBrief: 'Tailwind landing: 10 knots from behind. Full flaps, 61 knots on the PAPI, idle at the edge: it floats and rolls long',
+  twLong: 'High: you will land long. Steepen now, or go around',
+  twGaPower: 'Go around! Full power (hold Shift)',
+  twGaFlaps: 'Flaps to 20°: press F once',
+  twGaClimb: 'Climb at 60 knots, wings level, straight ahead',
+  twGaDone: 'Go-around: good call. To try again: RESET (in the Menu)',
+});
+Object.assign(TOUCH_WORDS, { twGaPower: 'Go around! Slide the throttle to the top', twGaFlaps: 'Flaps to 20°: tap FLAPS once' });
+// The go-around's steps beat every landing word but the touchdown's (the flare's is 3, the idle's 4): they mute the
+// landing coach (shortFieldPrompt answers for every frame of it), whose "idle" and "nose down" would fight them.
+Object.assign(RANK, { twLong: 2, twGaPower: 4, twGaFlaps: 4, twGaClimb: 4, twGaDone: 2 });
+
 export const FLARE_FT = 20;
 // A tailwind over this (kt, steady, along the runway) is said after the briefing: Fig. 5-11 note 2 adds 10% per 2 kt.
 export const TAIL_SAY_KTS = 2;
 
-// end: the lesson's runway end (airports.js runwayEnd). Allocates (a mission load, not a frame).
-export const createShortField = (end) => ({
-  end, t: 0, readyT: null, headKts: 0, again: false, brakesEarly: false,
+// The tailwind landing (ticket 0232): the same lesson on a scenario day with TAIL_KTS straight down the runway from
+// behind (a METAR's tens: the wind's direction rounds to 10°, < 0.1 kt off along the runway). Fig. 5-11 note 2 is
+// written "for operation with tail winds up to 10 knots": its edge, a factor of 1.5 on the roll and on the float line.
+// FAA-H-8083-3C ch. 9 (Approaches and Landings): a tailwind raises the groundspeed over the same airspeed, so the
+// airplane floats further and rolls longer; a landing that would go past the touchdown zone is a go-around.
+export const TAILWIND_KEY = 'kads_16_tailwind';
+export const TAIL_KTS = 10;
+export function tailwindWx(end) {
+  const dir = (Math.round((end.hdgT + 180) / 10) * 10) % 360 || 360;
+  return { ...scenarioWeather(), icao: end.airport, windDirDeg: dir, windKts: TAIL_KTS, gustKts: TAIL_KTS, scripted: true, // atis.js: "this mission's"
+    raw: `SCENARIO ${end.airport} ${String(dir).padStart(3, '0')}${TAIL_KTS}KT 10SM FEW050 18/08 A3000` };
+}
+// The long landing (0232): predM is where a 3° descent from here meets the runway (the wheels' height over tan 3°, from
+// where the airplane is: the PAPI's path lands at its aim point, airports.js AIM_POINT_M 305 m). From the airplane's
+// position, not its sink rate: a steady hand's ±0.5° of pitch moved a sink-rate prediction past the line on a good
+// approach (first-timer panel: five calls on the PAPI's path). Past the float line (longM) for GA_S in a row below
+// GA_TOP_FT: "high, you will land long" (the PAPI's high has room to fix it); still past it at GA_DECIDE_FT, or flying
+// past the line itself: the go-around, latched (sf.ga) until GA_DONE_FT, its steps coached; then "good call" for
+// GA_SAY_DONE_S. s.aglFt is main.js's sim.aglFt, the CG's height (~5.4 ft over the wheels on the Cessna): its 3° line
+// meets the runway ~31 m past the wheels', about the Cessna's float past the aim point on the PAPI's path in this wind
+// (tests/flight/tailwind.test.js), so the prediction carries the float with it.
+export const GA_TOP_FT = 300;
+export const GA_DECIDE_FT = 150;
+export const GA_DONE_FT = 400;
+export const GA_S = 1.5;
+export const GA_SAY_DONE_S = 20;
+const TAN3 = Math.tan(3 * Math.PI / 180);
+
+// end: the lesson's runway end (airports.js runwayEnd); tail: the tailwind lesson (0232): its scenario air is sf.wx
+// (main.js currentWeather's while it flies). Allocates (a mission load, not a frame).
+export const createShortField = (end, tail = false) => ({
+  end, wx: tail ? tailwindWx(end) : null, predM: null, longS: 0, ga: null, gaT: null,
+  t: 0, readyT: null, headKts: 0, again: false, brakesEarly: false,
   below500: false, flapsAt500: null, outS: 0, speedOut: false, minKts: Infinity, maxKts: 0,
   tdM: null, tdT: null, tdKts: null, brakeS: null, stopped: false, off: false, stopM: null,
 });
@@ -131,13 +177,23 @@ export function shortFieldStep(sf, s, dt) {
   // Climbing back past 500 ft (a go-around before any touchdown too: ACS S12 asks for it): the next approach is its own.
   if (sf.below500 && s.aglFt > BAND_TOP_FT + 100) sf.again = true;
   if (sf.again && s.aglFt > BAND_TOP_FT) {
-    sf.again = false; sf.below500 = false; sf.flapsAt500 = null; sf.outS = 0; sf.speedOut = false; sf.minKts = Infinity; sf.maxKts = 0;
+    sf.again = false; sf.below500 = false; sf.flapsAt500 = null; sf.ga = null; sf.longS = 0; sf.outS = 0; sf.speedOut = false; sf.minKts = Infinity; sf.maxKts = 0;
   }
   if (sf.stopped) return sf;
   if (sf.tdM === null) {
     if (s.onGround) {
       sf.tdM = s.alongM; sf.tdT = sf.t; sf.tdKts = s.iasKts; sf.brakesEarly = !!s.braking;
       return sf;
+    }
+    if (sf.wx) { // the tailwind lesson's long landing and go-around (0232)
+      if (sf.ga) {
+        if (sf.ga === 'go' && s.aglFt > GA_DONE_FT) { sf.ga = 'done'; sf.gaT = sf.t; }
+      } else if (s.aglFt <= GA_TOP_FT) {
+        const line = longM(sf.headKts);
+        sf.predM = s.alongM + s.aglFt * FT_TO_M / TAN3;
+        sf.longS = sf.predM > line ? sf.longS + dt : 0;
+        if ((sf.longS >= GA_S && s.aglFt <= GA_DECIDE_FT) || s.alongM > line) sf.ga = 'go';
+      } else sf.longS = 0;
     }
     if (s.aglFt > BAND_TOP_FT) return sf;
     if (!sf.below500) { sf.below500 = true; sf.flapsAt500 = !!s.flapsFull; }
@@ -168,9 +224,18 @@ export function shortFieldStep(sf, s, dt) {
 export function shortFieldPrompt(sf, s, ap) {
   if (sf.readyT === null || sf.tdM !== null) return null;
   if (s.kid) return sf.t - sf.readyT < SAY_S ? 'sfKid' : null;
+  // The tailwind lesson's (0232): the go-around's steps (s.flapsLanding: still at 30°), over the flare's words too, then
+  // its "good call"; above GA_DECIDE_FT the long landing's warning.
+  if (sf.wx) {
+    if (sf.ga === 'go') return s.throttle < 0.9 ? 'twGaPower' : s.flapsLanding ? 'twGaFlaps' : 'twGaClimb';
+    if (sf.gaT !== null && sf.t - sf.gaT < GA_SAY_DONE_S) return 'twGaDone';
+    if (!sf.ga && sf.longS >= GA_S && s.aglFt > GA_DECIDE_FT) return 'twLong';
+  }
   if (s.aglFt < 30) return null; // the landing coach's idle and flare
-  if (ap.distM < FENCE_M && s.aglFt < 120 && s.throttle > 0.05) return 'sfIdle';
-  if (sf.t - sf.readyT < SAY_S) return 'sfBrief';
+  // Idle at the fence: before the threshold only (past it, a float's power is the go-around's or the flare's business).
+  if (ap.distM < FENCE_M && ap.distM > 0 && s.aglFt < 120 && s.throttle > 0.05) return 'sfIdle';
+  if (sf.t - sf.readyT < SAY_S) return sf.wx ? 'twBrief' : 'sfBrief';
+  if (sf.wx) return null; // its briefing said the tailwind
   return sf.headKts < -TAIL_SAY_KTS && sf.t - sf.readyT < 2 * SAY_S ? 'sfTail' : null;
 }
 
@@ -199,6 +264,7 @@ const TD_PTS = [[42, 40], [46, 90], [STALL_KTS, 100], [56, 100], [63, 70], [72, 
 // The roll against the POH's: full marks inside x 1.15 (the flight cards' band).
 const ROLL_PTS = [[0, 100], [1.15, 100], [1.5, 60], [2.5, 20]];
 export const DONE_NOTE = 'Short field: down in the first 1,000 ft, stopped inside the handbook\'s roll.';
+export const TAIL_NOTE = 'Tailwind: down inside the stretched line, stopped inside the handbook\'s longer roll.';
 
 // The landing's grade (landing.js gradeLanding, after any bounce cap) with the lesson's rules, once the airplane has
 // stopped (sf.stopped). pohFt: pohRollFt for the field and today's air. The touchdown-zone factor is scored against
@@ -217,7 +283,10 @@ export function shortFieldResult(result, sf, pohFt, kid = false) {
     score: Math.round(sf.tdM < 0 ? 0 : curve(sf.tdM, ZONE_PTS)),
   };
   const speed = { key: 'speed', label: 'Touchdown speed', value: `${Math.round(sf.tdKts)} kt (stall ${STALL_KTS})`, score: Math.round(curve(sf.tdKts, TD_PTS)) };
-  const roll = { key: 'roll', label: 'Landing roll', value: `${Math.round(rollFt).toLocaleString('en-US')} ft (handbook ${Math.round(pohFt).toLocaleString('en-US')})`, score: Math.round(curve(rollFt / pohFt, ROLL_PTS)) };
+  // The tailwind lesson (0232) says what the wind did to the handbook's figure (note 2's factor over a calm day's).
+  // The handbook's figure, not the player's roll, is the +50% (first-timer panel: "50% longer" read as the roll's).
+  const tw = sf.wx && k > 1 ? `: +${Math.round((k - 1) * 100)}% for ${Math.round(-sf.headKts)} kt behind, note 2` : '';
+  const roll = { key: 'roll', label: 'Landing roll', value: `${Math.round(rollFt).toLocaleString('en-US')} ft (handbook ${Math.round(pohFt).toLocaleString('en-US')}${tw})`, score: Math.round(curve(rollFt / pohFt, ROLL_PTS)) };
   // Brakes set before the wheels touched: the POH lands on rolling main wheels (half marks; Kid's coach asks for them at once).
   const brakes = { key: 'brakes', label: 'Brakes', value: sf.brakeS === null ? 'not used' : sf.brakesEarly ? 'on before touchdown' : `on ${sf.brakeS.toFixed(1)} s after touchdown`,
     score: sf.brakeS === null ? 0 : sf.brakesEarly && !kid ? 50 : Math.round(curve(sf.brakeS, [[0, 100], [2, 100], [5, 50], [10, 20]])) };
@@ -249,7 +318,7 @@ export function shortFieldResult(result, sf, pohFt, kid = false) {
     grade: keepD || d ? 'D' : letterGrade(score),
     reason: reasons.join(' ') || null,
     shortField: true, // results.js: the note shows beside the gate's verdict
-    note: reasons.length ? result.note ?? null : DONE_NOTE,
+    note: reasons.length ? result.note ?? null : sf.wx ? TAIL_NOTE : DONE_NOTE,
     rollFt, pohFt,
     zoneM: [ZONE_PTS[1][0], line], // the card's runway strip shades these full marks (touchdownStrip.js)
     tip: shortFieldTip(sf, factors, rollFt, pohFt, kid, keepD || d),
@@ -263,7 +332,7 @@ export function shortFieldTip(sf, factors, rollFt, pohFt, kid, isD) {
   const fpm = factors.find((f) => f.key === 'rate');
   if (sf.off) return 'Brakes on the moment you touch down, and steer with the pedals: stop on the runway.';
   if (isD) return null; // short of or beside the runway: the reason says it
-  if (sf.tdM > longM(sf.headKts)) return `Touched down ${ft(sf.tdM).toLocaleString('en-US')} ft in: idle at the runway's edge, hold 61 and don't hold it off; land before the big white blocks.`;
+  if (sf.tdM > longM(sf.headKts)) return `Touched down ${ft(sf.tdM).toLocaleString('en-US')} ft in: idle at the runway's edge, hold 61 and don't hold it off; ${sf.wx ? `land inside ${Math.round(longM(sf.headKts) * M_TO_FT).toLocaleString('en-US')} ft, or go around` : 'land before the big white blocks'}.`;
   if (sf.brakeS === null || sf.brakeS > 2) return kid ? 'Tap BRAKES the moment the wheels touch.' : `Brakes ${sf.brakeS === null ? 'never came on' : `came on ${sf.brakeS.toFixed(1)} s after touchdown`}: B (or BRAKES) the moment the wheels touch.`;
   if (rollFt > pohFt * 1.15) return `Touched down at ${Math.round(sf.tdKts)} kt: hold 61 to the flare and let it settle near 45 for a short roll.`;
   if (kid) return null;

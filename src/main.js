@@ -1175,7 +1175,7 @@ function startDrills(mission) {
   sim.dh = null;
   sim.engineFailed = !!mission.deadStick;
   drillCoach = !!(mission.stallDrill || mission.deadStick || mission.pattern || mission.engineOutFt || mission.rto || mission.steepTurns || mission.upset || mission.wake || mission.slowFlight || mission.emergencyDescent || mission.shortField || mission.noFlap || mission.softField || mission.shortTakeoff || mission.wingLow || mission.xwTakeoff || mission.aroundPoint || mission.rectCourse || mission.sTurns);
-  if (mission.shortField) loadDrill(mission, sfdLib, () => import('./shortField.js'), (lib) => { sfdLib = lib; if (sim.aircraftKey === mission.aircraft) sim.shortField = lib.createShortField(runwayEnd(mission.airport, mission.rwy)); });
+  if (mission.shortField) loadDrill(mission, sfdLib, () => import('./shortField.js'), (lib) => { sfdLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.shortField = lib.createShortField(runwayEnd(mission.airport, mission.rwy), mission.tailwind); refreshWeather(); } });
   if (mission.noFlap) loadDrill(mission, nfLib, () => import('./noFlap.js'), (lib) => { nfLib = lib; if (sim.aircraftKey === mission.aircraft) sim.noFlap = lib.createNoFlap(runwayEnd(mission.airport, mission.rwy)); });
   // The wing-low lesson (0188): its wind is currentWeather()'s while it flies (the live METAR's when it suits, else its scenario's).
   if (mission.wingLow) loadDrill(mission, wlLib, () => import('./wingLow.js'), (lib) => { wlLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.wingLow = lib.createWingLow(runwayEnd(mission.airport, mission.rwy)); refreshWeather(); } });
@@ -1806,7 +1806,7 @@ function currentWeather() {
   const field = sim.activeEnd ? sim.activeEnd.airport : 'KDFW';
   if (sim.dh) return ifrLib.WX;
   const wx = sim.wxByIcao[field] || sim.wxByIcao.KDFW || scenarioWeather();
-  return sim.wingLow ? wlLib.lessonWx(sim.wingLow, wx) : sim.xwTakeoff ? xtLib.lessonWx(sim.xwTakeoff, wx) : sim.groundRef ? sim.groundRef.wx : sim.shortTakeoff?.wx || wx; // 0188: the lesson's crosswind; 0211's and 0223's wind; 0226's hot day
+  return sim.wingLow ? wlLib.lessonWx(sim.wingLow, wx) : sim.xwTakeoff ? xtLib.lessonWx(sim.xwTakeoff, wx) : sim.groundRef ? sim.groundRef.wx : (sim.shortTakeoff || sim.shortField)?.wx || wx; // 0188: the lesson's crosswind; 0211's and 0223's wind; 0226's hot day; 0232's tailwind
 }
 
 function refreshWeather() {
@@ -1814,7 +1814,7 @@ function refreshWeather() {
   sim.wx = currentWeather();
   // The wing-low lesson's wind (0188) arrives with its lazy chunk or a METAR, after the spawn: before the flight starts, the
   // spawn keeps its airspeed (its velocity moves with the air) instead of a gust of the difference.
-  if (((sim.wingLow && sim.wingLow.readyT === null) || (sim.groundRef && !sim.groundRef.live)) && was && was !== sim.wx && !sim.onGround) {
+  if (((sim.wingLow && sim.wingLow.readyT === null) || (sim.shortField?.wx && sim.shortField.readyT === null) || (sim.groundRef && !sim.groundRef.live)) && was && was !== sim.wx && !sim.onGround) {
     const f = KTS_TO_MPS * surfaceWindFactor(sim.pos.y - sim.groundY);
     const a = windVector(was.windDirDeg, was.windKts * f), b = windVector(sim.wx.windDirDeg, sim.wx.windKts * f);
     sim.vel.x += b.x - a.x; sim.vel.z += b.z - a.z;
@@ -3355,8 +3355,8 @@ byId('selAircraft').addEventListener('change', (e) => {
   sim.deadStick = null;
   sim.engineOut = null;
   sim.rto = null;
+  const hotDay = sim.shortTakeoff?.hot || sim.shortField?.wx; // 0232: the tailwind's air too
   sim.steepTurns = sim.upset = sim.wake = sim.slowFlight = sim.shortField = sim.noFlap = sim.emergencyDescent = null;
-  const hotDay = sim.shortTakeoff?.hot;
   if (sim.shortTakeoff) sim.brakesOn = false; // 0225: the lesson's held brakes go with it (device panel)
   sim.softField = sim.surfaceMu = sim.shortTakeoff = null;
   if (hotDay) refreshWeather(); // 0226: and its scenario air
@@ -3567,7 +3567,7 @@ byId('btnGear').addEventListener('click', () => {
 // it comes up a notch, the one direction a go-around needs.
 function moveFlapLever() {
   if (flapsStuck()) { if (byId('toast').classList.contains('hidden')) showToast('Flaps stuck at 0° for this lesson'); return; } // 0210: once, not per key repeat
-  if (goAroundActive() || sim.stallDrill?.flapsUp || sim.shortTakeoff?.flapsUp) sim.flapsIndex = Math.max(0, sim.flapsIndex - 1); // the power-on stall's climb-away (0191) too
+  if (goAroundActive() || sim.stallDrill?.flapsUp || sim.shortTakeoff?.flapsUp || sim.shortField?.ga === 'go') sim.flapsIndex = Math.max(0, sim.flapsIndex - 1); // the power-on stall's climb-away (0191) too
   else sim.flapsIndex = (sim.flapsIndex + 1) % (sim.spec.flapDetentsDeg ?? sim.flapAngles).length;
 }
 byId('btnFlaps').addEventListener('click', moveFlapLever);
