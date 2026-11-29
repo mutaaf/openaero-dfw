@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createShortField, shortFieldStep, shortFieldPrompt, shortFieldResult, pohRollFt, headwindKts, tailFactor, longM,
-  tailwindWx, TAILWIND_KEY, TAIL_KTS, LONG_M, POH_AIR_FT, GA_S, GA_FLOOR_FT, GA_TOP_FT, SAY_S, DONE_NOTE, TAIL_NOTE, SF_TEXT,
+  tailwindWx, TAILWIND_KEY, TAIL_KTS, LONG_M, POH_AIR_FT, GA_S, GA_TOP_FT, GA_DECIDE_FT, GA_DONE_FT, GA_SAY_DONE_S, SAY_S, DONE_NOTE, TAIL_NOTE, SF_TEXT,
 } from '../../src/shortField.js';
 import { gradeLanding } from '../../src/landing.js';
 import { coachText, RANK } from '../../src/coach.js';
@@ -65,75 +65,102 @@ describe('the stretched zone and the roll reference (Fig. 5-11 note 2: +10% per 
   });
 });
 
-describe('the go-around call (AFH ch. 9: a landing past the touchdown zone is a go-around)', () => {
-  it('on the PAPI\'s 3° path (heading ~300 m in) there is no call; the briefing names the tailwind first', () => {
-    const sf = descend(createShortField(END, true));
-    expect(sf.predM).toBeGreaterThan(250);
-    expect(sf.predM).toBeLessThan(longM(sf.headKts));
-    expect(sf.goAround).toBe(false);
-    const sf2 = createShortField(END, true);
-    shortFieldStep(sf2, air(-3000, 700), 1 / 30);
-    expect(shortFieldPrompt(sf2, { aglFt: 700, kid: false, throttle: 0.4 }, { distM: 3000 })).toBe('twBrief');
-    expect(coachText('twBrief')).toMatch(/Tailwind/);
-    sf2.t = sf2.readyT + SAY_S + 1;
-    expect(shortFieldPrompt(sf2, { aglFt: 600, kid: false, throttle: 0.4 }, { distM: 3000 })).toBeNull(); // not sfTail again
-  });
-  it('high on a path to 700 m in (past the 457 m stretched line): "go around" after GA_S, not before', () => {
-    const sf = createShortField(END, true);
-    shortFieldStep(sf, air(-2000, 700), 1 / 30); // the briefing's start
-    const dt = 1 / 30;
-    let firstT = null;
+describe('the long landing and the go-around (AFH ch. 9: a landing past the touchdown zone is a go-around; POH Section 4 balked landing)', () => {
+  const coach = (sf, aglFt, { throttle = 0.3, flapsLanding = true, kid = false, distM = 500 } = {}) => shortFieldPrompt(sf, { aglFt, kid, throttle, flapsLanding }, { distM });
+  // Steps down a straight 3° descent aimed `aimM` past the threshold, with a pitch wobble of `wobbleDeg` (a steady hand's)
+  // on the sink rate: the call reads the position, so the wobble must not matter.
+  function fly(sf, { aimM = 305, fromFt = 600, toFt = 40, wobbleDeg = 0, dt = 1 / 30, onStep = null } = {}) {
     const tan = Math.tan(3 * Math.PI / 180);
-    for (let ft = 450; ft > 100; ft -= 71 * FPM_PER_KT * tan / 60 * dt) {
-      shortFieldStep(sf, air(700 - ft * FT_TO_M / tan, ft), dt);
-      if (sf.goAround && firstT === null) firstT = sf.t;
+    let t = 0;
+    for (let ft = fromFt; ft > toFt; ft -= 71 * FPM_PER_KT * tan / 60 * dt) {
+      t += dt;
+      shortFieldStep(sf, air(aimM - ft * FT_TO_M / tan, ft, { gammaDeg: 3 + wobbleDeg * Math.sin(t * 2 * Math.PI / 8) }), dt);
+      onStep?.(ft);
     }
+    return sf;
+  }
+  it('the briefing names the tailwind first, and only once', () => {
+    const sf = createShortField(END, true);
+    shortFieldStep(sf, air(-3000, 700), 1 / 30);
+    expect(coach(sf, 700)).toBe('twBrief');
+    expect(coachText('twBrief')).toMatch(/Tailwind/);
+    sf.t = sf.readyT + SAY_S + 1;
+    expect(coach(sf, 600)).toBeNull(); // not sfTail again
+  });
+  it('on the PAPI\'s path (to its 305 m aim point) with a ±0.5° pitch wobble: no warning, no call (first-timer panel: five calls before)', () => {
+    const said = new Set();
+    const sf = createShortField(END, true);
+    fly(sf, { wobbleDeg: 0.5, onStep: (ft) => said.add(coach(sf, ft)) });
+    expect(sf.ga).toBeNull();
+    expect([...said].filter((k) => k?.startsWith('tw') && k !== 'twBrief')).toEqual([]);
+  });
+  it('heading for 700 m (past the 457 m stretched line): "you will land long" from 300 ft, the go-around at GA_DECIDE_FT, not before', () => {
+    const sf = createShortField(END, true);
+    let warnFt = null, gaFt = null;
+    fly(sf, { aimM: 700, toFt: 60, onStep: (ft) => {
+      const k = coach(sf, ft);
+      if (k === 'twLong' && warnFt === null) warnFt = ft;
+      if (k === 'twGaPower' && gaFt === null) gaFt = ft;
+    } });
     expect(longM(sf.headKts)).toBeCloseTo(1500 * FT_TO_M, 3);
-    expect(sf.predM).toBeCloseTo(700, -1);
-    expect(firstT).not.toBeNull();
-    expect(firstT - sf.readyT).toBeGreaterThanOrEqual(GA_S);
-    sf.t = sf.readyT + 3 * SAY_S;
-    expect(shortFieldPrompt(sf, { aglFt: 100, kid: false, throttle: 0.3 }, { distM: 100 })).toBe('twGoAround');
-    expect(coachText('twGoAround')).toMatch(/go around/i);
-    expect(RANK.twGoAround).toBeGreaterThanOrEqual(RANK.flare);
+    expect(warnFt).toBeLessThanOrEqual(GA_TOP_FT);
+    expect(warnFt).toBeGreaterThan(GA_TOP_FT - 15); // after GA_S
+    expect(gaFt).toBeLessThanOrEqual(GA_DECIDE_FT);
+    expect(gaFt).toBeGreaterThan(GA_DECIDE_FT - 5);
+    expect(sf.ga).toBe('go');
+    expect(coachText('twLong')).toMatch(/land long/);
   });
-  it('a level-off below GA_TOP_FT goes long too, after GA_S; above it the PAPI\'s "high" has the room, so no call', () => {
-    expect(GA_TOP_FT).toBe(300);
+  it('the go-around is coached step by step (power, flaps to 20, climb at 60), touch words too, and mutes the landing coach', () => {
     const sf = createShortField(END, true);
-    for (let t = 0; t < 3; t += 1 / 30) shortFieldStep(sf, air(-1500, 400, { gammaDeg: -0.0001 }), 1 / 30);
-    expect(sf.goAround).toBe(false);
-    for (let t = 0; t < 1; t += 1 / 30) shortFieldStep(sf, air(-900, 250, { gammaDeg: -0.0001 }), 1 / 30);
-    expect(sf.goAround).toBe(false);
-    for (let t = 0; t < 1; t += 1 / 30) shortFieldStep(sf, air(-900, 250, { gammaDeg: -0.0001 }), 1 / 30);
-    expect(sf.goAround).toBe(true);
-  });
-  it('still flying past the stretched line in the flare: the call, under GA_FLOOR_FT too; Kid hears none', () => {
-    const sf = createShortField(END, true);
-    shortFieldStep(sf, air(-2000, 450), 1 / 30);
-    shortFieldStep(sf, air(longM(-10) + 5, 6, { gammaDeg: 0.3 }), 1 / 30);
-    expect(GA_FLOOR_FT).toBeGreaterThan(6);
-    expect(sf.goAround).toBe(true);
-    sf.t = sf.readyT + 3 * SAY_S;
-    expect(shortFieldPrompt(sf, { aglFt: 6, kid: false, throttle: 0 }, { distM: -500 })).toBe('twGoAround');
-    expect(shortFieldPrompt(sf, { aglFt: 6, kid: true, throttle: 0 }, { distM: -500 })).toBeNull();
-  });
-  it('climbing away (the go-around flown) silences it; back past 600 ft the next approach is its own', () => {
-    const sf = createShortField(END, true);
-    shortFieldStep(sf, air(-2000, 450), 1 / 30);
-    shortFieldStep(sf, air(longM(-10) + 5, 6, { gammaDeg: 0.3 }), 1 / 30);
-    expect(sf.goAround).toBe(true);
-    shortFieldStep(sf, air(longM(-10) + 20, 20, { gammaDeg: -4 }), 1 / 30);
-    expect(sf.goAround).toBe(false);
-    for (let ft = 20; ft < 650; ft += 5) shortFieldStep(sf, air(longM(-10) + 20 + ft, ft, { gammaDeg: -4 }), 1 / 30);
+    fly(sf, { aimM: 700, toFt: 100 });
+    expect(sf.ga).toBe('go');
+    expect(coach(sf, 100, { throttle: 0.2 })).toBe('twGaPower');
+    expect(coach(sf, 20, { throttle: 0.2 })).toBe('twGaPower'); // under 30 ft too: over the flare's words
+    expect(coach(sf, 100, { throttle: 1 })).toBe('twGaFlaps');
+    expect(coach(sf, 100, { throttle: 1, flapsLanding: false })).toBe('twGaClimb');
+    expect(coachText('twGaPower')).toMatch(/Full power \(hold Shift\)/);
+    expect(coachText('twGaPower', { touch: true })).toMatch(/Slide the throttle to the top/);
+    expect(coachText('twGaFlaps')).toMatch(/20°: press F once/);
+    expect(coachText('twGaFlaps', { touch: true })).toMatch(/tap FLAPS once/);
+    expect(coachText('twGaClimb')).toMatch(/60 knots/);
+    for (const k of ['twGaPower', 'twGaFlaps', 'twGaClimb']) expect(RANK[k]).toBeGreaterThan(RANK.flare);
+    // A climb doesn't end it (no "idle", no "nose down" while it climbs): only GA_DONE_FT does, then "good call".
+    for (let ft = 100; ft < GA_DONE_FT; ft += 2) shortFieldStep(sf, { ...air(-200, ft, { gammaDeg: -5 }) }, 1 / 30);
+    expect(sf.ga).toBe('go');
+    shortFieldStep(sf, air(-100, GA_DONE_FT + 1, { gammaDeg: -5 }), 1 / 30);
+    expect(sf.ga).toBe('done');
+    expect(coach(sf, GA_DONE_FT + 1, { throttle: 1, flapsLanding: false })).toBe('twGaDone');
+    expect(coachText('twGaDone')).toMatch(/good call.*RESET/);
+    sf.t = sf.gaT + GA_SAY_DONE_S + 0.1;
+    expect(coach(sf, 700, { throttle: 1, flapsLanding: false })).toBeNull();
+    // Back past 600 ft: the next approach is its own (and can be called again).
+    for (let ft = GA_DONE_FT; ft < 650; ft += 5) shortFieldStep(sf, air(0, ft, { gammaDeg: -5 }), 1 / 30);
+    expect(sf.ga).toBeNull();
     expect(sf.below500).toBe(false);
-    expect(sf.tdM).toBeNull();
   });
-  it('the plain short-field lesson keeps its words (no tailwind call)', () => {
+  it('still flying past the stretched line (a float): the go-around at once, whatever the height; Kid hears none', () => {
+    const sf = createShortField(END, true);
+    shortFieldStep(sf, air(-2000, 450), 1 / 30);
+    shortFieldStep(sf, air(longM(-10) + 5, 8, { gammaDeg: 0.3 }), 1 / 30);
+    expect(sf.ga).toBe('go');
+    expect(coach(sf, 8, { throttle: 0 })).toBe('twGaPower');
+    sf.t = sf.readyT + SAY_S + 1; // past Kid's own briefing
+    expect(coach(sf, 8, { throttle: 0, kid: true })).toBeNull();
+  });
+  it('idle over the fence is before the threshold only (first-timer panel: it said idle past it, in a float)', () => {
     const sf = createShortField(END);
     shortFieldStep(sf, air(-2000, 450, { wx: null }), 1 / 30);
-    shortFieldStep(sf, air(LONG_M + 5, 6, { gammaDeg: 0.3, wx: null }), 1 / 30);
     sf.t = sf.readyT + 3 * SAY_S;
-    expect(shortFieldPrompt(sf, { aglFt: 6, kid: false, throttle: 0 }, { distM: -500 })).toBeNull();
+    expect(coach(sf, 60, { throttle: 0.3, distM: 30 })).toBe('sfIdle');
+    expect(coach(sf, 60, { throttle: 0.3, distM: -30 })).toBeNull();
+  });
+  it('the plain short-field lesson has no long-landing words', () => {
+    const sf = createShortField(END);
+    shortFieldStep(sf, air(-2000, 450, { wx: null }), 1 / 30);
+    shortFieldStep(sf, air(LONG_M + 5, 8, { gammaDeg: 0.3, wx: null }), 1 / 30);
+    sf.t = sf.readyT + 3 * SAY_S;
+    expect(sf.ga).toBeNull();
+    expect(coach(sf, 8, { throttle: 0, distM: -500 })).toBeNull();
     expect(SF_TEXT.sfBrief).toMatch(/Short field/);
   });
 });
@@ -154,7 +181,7 @@ describe('the card', () => {
     expect(sf.headKts).toBeLessThan(-9.9);
     expect(r.factors.find((f) => f.key === 'zone').score).toBe(100);
     expect(r.reason ?? '').not.toMatch(/Floated/);
-    expect(r.factors.find((f) => f.key === 'roll').value).toMatch(/50% longer for the tailwind/);
+    expect(r.factors.find((f) => f.key === 'roll').value).toMatch(/handbook [\d,]+: \+50% for 10 kt behind, note 2/);
     expect(r.note).toBe(TAIL_NOTE);
     expect(r.note).not.toBe(DONE_NOTE);
     expect(r.zoneM[1]).toBeCloseTo(longM(-10), 6);

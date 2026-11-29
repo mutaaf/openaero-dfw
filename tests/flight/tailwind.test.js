@@ -27,13 +27,14 @@ import {
   TAILWIND_KEY, SHORT_FIELD_KEY, createShortField, shortFieldStep, shortFieldPrompt, shortFieldResult, pohRollFt, headwindKts, longM,
   APPROACH_KTS, TAIL_KTS,
 } from '../../src/shortField.js';
-import { makeBody, fly, attitude, noseWheelOn } from './harness.js';
+import { makeBody, fly, attitude, noseWheelOn, turbulentAir } from './harness.js';
 
 const c172 = AIRCRAFT_DATABASE.c172;
 const _e = new Euler(0, 0, 0, 'YXZ');
 
 // highM: the spawn that far above the path (a high approach); goAround: on the coach's call, the POH's balked landing.
-function flyLesson(key, { highM = 0, goAround = false } = {}) {
+// turb: a seed for the game's turbulence on the lesson's METAR at Pilot's (full) share (harness.js turbulentAir, 0195).
+function flyLesson(key, { highM = 0, goAround = false, turb = null } = {}) {
   const m = missionByKey(key);
   const end = { ...runwayEnd(m.airport, m.rwy), thrY: 0 };
   const sf = createShortField(end, !!m.tailwind);
@@ -42,7 +43,9 @@ function flyLesson(key, { highM = 0, goAround = false } = {}) {
   const b = makeBody(c172, { kts: m.kias, altM: sp.pos.y, flaps: m.flaps });
   b.pos.set(sp.pos.x, sp.pos.y, sp.pos.z);
   b.vel.set(sp.vel.x, sp.vel.y, sp.vel.z);
-  const air = () => { // main.js updateWind: the METAR's 10 m wind at the CG's height
+  const turbAir = turb && wx ? turbulentAir(c172, wx, { seed: turb, level: 'pilot' }) : null;
+  const air = (dt = 0) => { // main.js updateWind: the METAR's 10 m wind at the CG's height (and its turbulence)
+    if (turbAir) return turbAir(b, dt);
     const w = wx ? windVector(wx.windDirDeg, wx.windKts * KTS_TO_MPS * surfaceWindFactor(b.pos.y)) : { x: 0, z: 0 };
     b.windVec.set(w.x, 0, w.z);
   };
@@ -53,11 +56,11 @@ function flyLesson(key, { highM = 0, goAround = false } = {}) {
   b.apMaster = false;
   const at = { trim: 0 };
   const sIn = { alongM: 0, crossM: 0, aglFt: 0, vsFpm: 0, iasKts: 0, flapsFull: false, onGround: false, gsKts: 0, braking: false, wx };
-  const cIn = { aglFt: 0, kid: false, throttle: 0 };
-  let prevIas = null, iasRate = 0, flareI = null, td = null, lastVs = 0, thrFt = null, called = null, ga = null, maxFtAfter = 0;
+  const cIn = { aglFt: 0, kid: false, throttle: 0, flapsLanding: true };
+  let prevIas = null, iasRate = 0, flareI = null, td = null, lastVs = 0, thrFt = null, called = null, warned = null, ga = null, maxFtAfter = 0;
   const aoaMax = stallAoaDeg(c172, 3) - 1;
   fly(b, c172, 400, (x, dt) => {
-    air();
+    air(dt);
     const ap = approachGeometry(end, x.pos);
     const wheelM = x.pos.y - c172.gearHeight;
     const wheelFt = wheelM * M_TO_FT;
@@ -66,11 +69,14 @@ function flyLesson(key, { highM = 0, goAround = false } = {}) {
     const noseDeg = -_e.setFromQuaternion(x.quat, 'YXZ').y * RAD_TO_DEG;
     const trackDeg = Math.atan2(x.vel.x, -x.vel.z) * RAD_TO_DEG;
     if (!ga) x.flapsIndex = 3; // POH Section 4: full flaps on the approach
-    Object.assign(sIn, { alongM: -ap.distM, crossM: ap.crossM, aglFt: wheelFt, vsFpm: x.vel.y * M_TO_FT * 60, iasKts: x.iasKts,
+    const cgFt = x.pos.y * M_TO_FT; // main.js: sim.aglFt, the CG's height, for the lesson and its coach
+    Object.assign(sIn, { alongM: -ap.distM, crossM: ap.crossM, aglFt: cgFt, vsFpm: x.vel.y * M_TO_FT * 60, iasKts: x.iasKts,
       flapsFull: x.flapsIndex === 3 && x.flapPos >= 2.999, onGround: !!x.onGround, gsKts: Math.hypot(x.vel.x, x.vel.z) / KTS_TO_MPS, braking: !!x.brakesOn });
     shortFieldStep(sf, sIn, dt);
-    Object.assign(cIn, { aglFt: wheelFt, throttle: x.throttle });
-    if (called === null && shortFieldPrompt(sf, cIn, ap) === 'twGoAround') called = { ft: wheelFt, alongM: -ap.distM, predM: sf.predM };
+    Object.assign(cIn, { aglFt: cgFt, throttle: x.throttle, flapsLanding: x.flapsIndex === 3 });
+    const said = shortFieldPrompt(sf, cIn, ap);
+    if (said === 'twLong' && !warned) warned = { ft: wheelFt, predM: sf.predM };
+    if (called === null && said?.startsWith('twGa')) called = { ft: wheelFt, alongM: -ap.distM, predM: sf.predM };
     x.rudderInput = 0;
     if (goAround && called && !td) { // POH Section 4 BALKED LANDING: throttle full, flaps 20, climb at 60 KIAS
       ga ??= { t: x.t };
@@ -96,7 +102,11 @@ function flyLesson(key, { highM = 0, goAround = false } = {}) {
     x.aileronInput = aileronForBank(kidLocalizerBankDeg(end.hdgT, trackDeg, ap.crossM), bankRightDeg, -x.angVel.z);
     if (wheelFt > 20) {
       // A high approach (highM) flies a path parallel to the PAPI's, that far above it (a pilot who never corrects).
-      const gamma = Math.max(-6, Math.min(2, glidepathGammaDeg(ap.heightAbovePathM - highM)));
+      // The path over the ground (physics panel: through the air the tailwind crossed the threshold 61 ft up, not 47):
+      // the air's flight-path angle for it is the ground's scaled by groundspeed over airspeed.
+      const gsAir = Math.hypot(x.vel.x, x.vel.z) / Math.max(20, Math.hypot(x.vel.x - x.windVec.x, x.vel.z - x.windVec.z));
+      const gammaGround = Math.max(-6, Math.min(2, glidepathGammaDeg(ap.heightAbovePathM - highM)));
+      const gamma = Math.atan(Math.tan(gammaGround * DEG_TO_RAD) * gsAir) * RAD_TO_DEG;
       x.pitchCmd = gamma + (x.aoaDeg ?? 0);
       x.elevInput = elevatorForPitch(x.pitchCmd, pitchDeg, x.angVel.x);
       const tgt = x.flapsIndex === 3 && x.flapPos > 2.9 ? APPROACH_KTS : m.kias;
@@ -115,7 +125,7 @@ function flyLesson(key, { highM = 0, goAround = false } = {}) {
     x.elevInput = elevatorForPitch(x.pitchCmd, pitchDeg, x.angVel.x);
     lastVs = x.vel.y;
   }, (x) => {
-    if (ga) return x.t - ga.t > 30;
+    if (ga) return x.t - ga.t > 60;
     if (!td && x.onGround) {
       const g = approachGeometry(end, x.pos);
       const { pitchDeg, bankRightDeg } = attitude(x);
@@ -127,7 +137,7 @@ function flyLesson(key, { highM = 0, goAround = false } = {}) {
   // The harness's air: sea level ISA, so the POH roll is Fig. 5-11's 575 ft with note 2's tailwind factor.
   const pohFt = pohRollFt(0, 29.92, 15, wx ? headwindKts(wx, end.hdgT) : 0);
   const result = td && sf.stopped ? shortFieldResult(td.grade, sf, pohFt) : null;
-  return { sf, td, result, pohFt, called, ga, maxFtAfter, climbFpm: b.vel.y * M_TO_FT * 60, thrFt,
+  return { sf, td, result, pohFt, called, warned, ga, maxFtAfter, climbFpm: b.vel.y * M_TO_FT * 60, thrFt,
     rollFt: sf.stopped && sf.tdM !== null ? (sf.stopM - sf.tdM) * M_TO_FT : null, tdFt: sf.tdM === null ? null : sf.tdM * M_TO_FT };
 }
 
@@ -151,8 +161,8 @@ describe('Cessna 172S tailwind landing lesson (0232) at Addison 16, 10 kt from b
     expect(tail.sf.off).toBe(false);
   });
   // The roll is the touchdown's kinetic energy over the ground: 59 kt against the calm day's 51 is x 1.34 (59²/51²), the
-  // roll x 1.33. Note 2's x 1.5 is the reported (10 m) wind's; the log law leaves ~7 kt of it at the wheels (weather.js
-  // surfaceWindFactor), and the full 10 kt would make x 1.43. So the game's roll sits inside the handbook's figure, 18%
+  // roll x 1.33. Note 2's x 1.5 is the reported (10 m) wind's; the sim reads the wind at the CG (1.65 m), where the log
+  // law (weather.js surfaceWindFactor) leaves 6.9 kt of it, and the full 10 kt would make x 1.43. So the game's roll sits inside the handbook's figure, 18%
   // short of it: the band the ticket asked for (15%) is the known gap 0233.
   it('rolls longer than the calm day by the touchdown\'s groundspeed squared, inside the POH roll with note 2\'s tailwind (575 x 1.5 = 862 ft) and within 20% of it', () => {
     expect(tail.pohFt).toBeCloseTo(575 * 1.5, 0);
@@ -166,7 +176,7 @@ describe('Cessna 172S tailwind landing lesson (0232) at Addison 16, 10 kt from b
   });
   it('flown the POH\'s way it grades A or S, its roll row naming the tailwind', () => {
     expect(['S', 'A']).toContain(tail.result.grade);
-    expect(tail.result.factors.find((f) => f.key === 'roll').value).toMatch(/50% longer for the tailwind/);
+    expect(tail.result.factors.find((f) => f.key === 'roll').value).toMatch(/handbook [\d,]+: \+50% for 10 kt behind, note 2/);
   });
   it('high on the approach (heading past the stretched 1,500 ft line): the coach calls go around, and the balked-landing climb climbs away', () => {
     const r = flyLesson(TAILWIND_KEY, { highM: 20, goAround: true });
@@ -175,8 +185,21 @@ describe('Cessna 172S tailwind landing lesson (0232) at Addison 16, 10 kt from b
     expect(r.called.ft).toBeLessThan(500);
     expect(r.called.predM).toBeGreaterThan(longM(-TAIL_KTS));
     expect(r.td).toBeNull(); // never touched
-    expect(r.climbFpm).toBeGreaterThan(300); // POH Fig. 5-? not carded: the climb is positive at full power, flaps 20
+    expect(r.climbFpm).toBeGreaterThan(300); // not a POH figure (it publishes no balked-landing climb): positive at full power, flaps 20
     expect(r.maxFtAfter).toBeGreaterThan(r.called.ft + 100);
+  });
+  for (let seed = 1; seed <= 8; seed++) {
+    it(`on the PAPI's path in the game's turbulence (Pilot's share), seed ${seed}: no go-around call, and it lands inside the line`, () => {
+      const r = flyLesson(TAILWIND_KEY, { turb: seed });
+      log(`turbulent seed ${seed}`, r);
+      expect(r.called).toBeNull();
+      expect(r.sf.tdM).toBeLessThan(longM(-TAIL_KTS));
+    }, 30000);
+  }
+  it('the go-around, once called, is coached to its end: "good call" past 400 ft, the lesson ready for another approach', () => {
+    const r = flyLesson(TAILWIND_KEY, { highM: 20, goAround: true });
+    expect(r.sf.ga).toBe('done');
+    expect(r.sf.gaT).not.toBeNull();
   });
   it('high and not going around: the touchdown is past the stretched line, best grade C (what the call saved)', () => {
     const r = flyLesson(TAILWIND_KEY, { highM: 20 });

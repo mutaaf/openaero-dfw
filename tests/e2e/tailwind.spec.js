@@ -51,8 +51,31 @@ test('Kid on a short final of the tailwind lesson, brakes at the touchdown: TW 1
   expect(done.shortField.stopped).toBe(true);
   expect(done.shortField.off).toBe(false);
   expect(done.shortField.headKts).toBeLessThan(-9.9);
-  await expect(page.locator('#resultsFactors')).toContainText(/Landing roll\s*[\d,]+ ft \(handbook [\d,]+, 50% longer for the tailwind\)/);
+  await expect(page.locator('#resultsFactors')).toContainText(/Landing roll\s*[\d,]+ ft \(handbook [\d,]+: \+50% for 10 kt behind, note 2\)/);
   expect(['S', 'A', 'B', 'C']).toContain(done.lastLanding?.grade);
   await page.screenshot({ path: test.info().outputPath('tailwind-card-1280.png') });
+  expect(errors).toEqual([]);
+});
+
+// Device panel: the lesson's chunk arriving after Start (a cold cache on a phone) must still fly the lesson's wind from its
+// first step (the briefing, the stretched line) and keep the airspeed through the switch from the METAR's wind.
+test('the lesson\'s chunk 3 s late, Start tapped at once: the tailwind is latched, the briefing shows, no airspeed drop', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = collectErrors(page);
+  await page.route('**/assets/shortField-*.js', async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.continue(); });
+  await page.addInitScript(() => localStorage.setItem('openaero_assist_v1', '{"v":1,"level":"pilot","at":0}'));
+  await page.goto(`${BASE}?mission=kads_16_tailwind&debug`);
+  await page.locator('#onboardingModal').waitFor({ state: 'visible' });
+  await page.locator('#btnStartFlight').click();
+  await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
+  let minIas = Infinity;
+  await expect.poll(async () => {
+    const s = await snap(page);
+    minIas = Math.min(minIas, s.iasKts);
+    return s.shortField?.readyT !== undefined && s.shortField?.readyT !== null ? s.shortField.headKts : null;
+  }, { timeout: 20_000, intervals: [100] }).toBeLessThan(-9.9);
+  for (let i = 0; i < 10; i++) { minIas = Math.min(minIas, (await snap(page)).iasKts); await page.waitForTimeout(100); }
+  expect(minIas).toBeGreaterThan(62); // 70 at the spawn: the METAR's wind swapped for the lesson's without a 10-14 kt drop
+  await expect(page.locator('#txtCoach')).toHaveText(/Tailwind landing: 10 knots from behind/, { timeout: 10_000 });
   expect(errors).toEqual([]);
 });

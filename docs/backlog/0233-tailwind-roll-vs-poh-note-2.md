@@ -11,11 +11,11 @@ pr:
 
 ## Why
 The tailwind lesson (0232) flies the short-field technique into Addison 16 with a scenario 10 kt from behind. Its roll
-is 703 ft against the calm day's 527 (x1.33), exactly the touchdown groundspeed squared (59 vs 51 kt). The Cessna 172S
+is ~704 ft against the calm day's 527 (x1.33), the touchdown groundspeed squared (59 vs 51 kt). The Cessna 172S
 POH Fig. 5-11 note 2 says "increase distances by 10% for each 2 knots" of tailwind: x1.5, 862 ft at sea level ISA. The
 game is 18% short of it (`tests/flight/tailwind.test.js`, the KNOWN GAP (0233) card). Two candidate reasons, neither
 yet sourced:
-- the log law (weather.js `surfaceWindFactor`) leaves ~7 of the reported 10 m wind at the wheels; with the full 10 kt
+- the log law (weather.js `surfaceWindFactor`) leaves 6.9 kt of the reported 10 m wind at the CG height the sim reads it at (1.65 m; ~6 kt at the wheels); with the full 10 kt
   the energy ratio is x1.43;
 - note 2's factor may carry a certification margin (the transport rules, 14 CFR 25.125(f), count at least 150% of a
   tailwind component; whether the 1998 172S POH's note does the same needs its certification basis, CAR 3 / Part 23).

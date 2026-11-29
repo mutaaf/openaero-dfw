@@ -25,7 +25,7 @@ test('phone, Kid: the tailwind lesson\'s coach fits and the landing shows the ca
   await page.locator('#touchBrakes').tap();
   const card = page.locator('#resultsCard');
   await expect(card).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator('#resultsFactors')).toContainText(/50% longer for the tailwind/);
+  await expect(page.locator('#resultsFactors')).toContainText(/\+50% for 10 kt behind, note 2/);
   const box = await card.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
