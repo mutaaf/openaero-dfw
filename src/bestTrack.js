@@ -7,7 +7,7 @@
 // it, the recording interpolated at each step. Runway-relative metres rounded to 1 m:
 // x across (right of the centreline +), y up (above the threshold), z along (past the threshold +).
 //   { v: 1, dt: 1, pts: [[x, y, z], ...] }   oldest first, the last point is the touchdown
-// Stored under openaero_besttrack_v1 = { v: 1, tracks: { <missionKey>: { v, dt, pts, at } } }
+// Stored under openaero_besttrack_v1 = { v: 1, tracks: { <missionKey>: { v, dt, pts, at, end } } } (end: the runway end's id, 0230)
 // (the same keys as landing.js's openaero_best, @kid / @learner included), at most TRACK_MAX_KEYS.
 import { approachGeometry } from './airports.js';
 
@@ -79,10 +79,12 @@ export function loadBestTracks(storage) {
 }
 
 // Stores `pack` as `missionKey`'s best track. true if written; a full or blocked storage drops it.
-export function recordBestTrack(storage, missionKey, pack, now = Date.now()) {
+// endId: the runway end it landed on (airports.js id, 0230: the ghost flies a track only on its own end; older records have none).
+export function recordBestTrack(storage, missionKey, pack, now = Date.now(), endId = null) {
   if (!storage || !missionKey || !isPack(pack)) return false;
   const data = loadBestTracks(storage);
   data.tracks[missionKey] = { v: 1, dt: pack.dt, pts: pack.pts, at: now };
+  if (typeof endId === 'string') data.tracks[missionKey].end = endId;
   const keys = Object.keys(data.tracks);
   if (keys.length > TRACK_MAX_KEYS) {
     keys.sort((p, q) => (data.tracks[p].at || 0) - (data.tracks[q].at || 0));
@@ -100,7 +102,7 @@ export function saveBestLanding(storage, best, result, buf, end, td) {
   try {
     if (!best?.isNewBest || !best.key) return false;
     const pack = !result || result.grade === 'CRASH' || result.track || !td ? null : packTrack(buf, end, td.pastThresholdM);
-    if (pack) return recordBestTrack(storage, best.key, pack, best.best?.at ?? Date.now());
+    if (pack) return recordBestTrack(storage, best.key, pack, best.best?.at ?? Date.now(), end?.id);
     dropBestTrack(storage, best.key);
     return false;
   } catch {

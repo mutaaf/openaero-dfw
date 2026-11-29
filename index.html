@@ -213,6 +213,12 @@
           <button id="btnTiltCentre" class="hidden hud-btn min-h-[44px] px-3 rounded-lg font-bold text-slate-100" title="Hold the phone the way you fly it, then tap: that is level">Re-centre</button>
           <span id="txtTiltWhy" role="status" class="basis-full text-[10px] text-amber-300 empty:hidden"></span>
         </div>
+        <!-- The ghost of your best landing (0230, src/ghost.js unhides it): this approach's personal best flown beside you -->
+        <div id="ghostPicker" role="group" aria-labelledby="txtGhostTitle" class="hidden flex-wrap items-center gap-2 text-xs text-slate-300">
+          <span id="txtGhostTitle">Ghost<span class="block text-[10px] text-slate-400">fly your best landing's line again: a see-through airplane flies it, and "vs GHOST" says how far above or below it you are at the same distance from the runway. One switch for every level</span></span>
+          <button id="btnGhost" aria-pressed="false" class="hud-btn min-h-[44px] px-3 rounded-lg font-bold text-slate-100 disabled:opacity-60">Ghost: none yet</button>
+          <span id="txtGhostWhy" role="status" class="basis-full text-[10px] text-slate-400 empty:hidden"></span>
+        </div>
         <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer">
           <input id="chkAutoSound" type="checkbox" checked class="w-4 h-4 rounded accent-sky-400" />
           <span>Enable Web Audio Turbines & Altitude Chirps</span>

@@ -1,12 +1,12 @@
 ---
 id: 0230
 title: Fly against a ghost of your best landing on the same mission
-status: ready
+status: shipped
 priority: P2
 size: M
 lens: player-feel
 created: 2026-11-27
-pr:
+pr: 344
 ---
 
 ## Why

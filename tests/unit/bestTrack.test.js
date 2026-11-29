@@ -165,6 +165,7 @@ describe('saveBestLanding (the results card calls this)', () => {
     const t = loadBestTracks(s).tracks.kdfw_35c_flare;
     expect(t.at).toBe(1234);
     expect(t.pts.length).toBeGreaterThan(20);
+    expect(t.end).toBe('35C'); // 0230: the runway end it landed on, so the ghost flies only there
   });
 
   it('a worse landing leaves the stored track alone', () => {
