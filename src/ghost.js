@@ -7,12 +7,13 @@
 // landing.js keeps them) has a stored pack for the runway end it lands on. The pack is the last 30 s
 // up to that touchdown, one point a second, in runway metres (x right of the centreline, y above the
 // threshold, z past it). The ghost waits until you reach its first point's distance from the
-// threshold, then flies it at the recorded speed (the sim's clock: frozen when paused). The sim flies
+// threshold, then flies it at the recorded speed (the sim's clock: frozen when paused); within ~25 m of
+// you it fades out (beside or under you it would fill the windscreen), so it is seen once it is ahead. The sim flies
 // on behind the start screen, so a player who takes over already past that point (Fly pressed late; a
 // 1 NM final's track starts at its spawn) finds the ghost where it was at their distance, flying on
 // from there. A mission that spawns past the track's first point gets no ghost.
-// Hidden behind the start screen and the results card, while paused, in the replay, and from your
-// touchdown on. Reduced motion: nothing moves; the best path is a row of static dots instead.
+// A ghost that lands first waits on its touchdown point. Hidden behind the start screen and the results
+// card, while paused, in the replay, and from your touchdown on. Reduced motion: nothing moves; the best path is a row of static dots instead.
 // Options: "Ghost: ON / OFF", remembered as openaero_prefs_v1.ghost (prefs.js savePrefs keeps it);
 // with nothing stored it is on, but off for Kid. Pure helpers are exported for tests/unit/ghost.test.js.
 import * as THREE from 'three';
@@ -83,12 +84,15 @@ export function deltaFt(track, z, y) {
   return h == null ? null : (y - h) / FT_TO_M;
 }
 
-// The chip's second line: Pilot and Learner the feet with a sign (U+2212 for minus); Kid plain words.
+// The chip's second line, under "vs GHOST" (a comparison, not an altitude or a warning: first-timer panel):
+// Pilot the feet with a sign (U+2212 for minus); Learner the feet in words ("34 ABOVE"); Kid words alone.
+// Shown up to 995 ft (nine glyphs fit the box).
 export function chipText(dFt, level) {
   if (dFt == null || !Number.isFinite(dFt)) return null;
   if (level === 'kid') return Math.abs(dFt) < KID_WITH_FT ? 'WITH IT' : dFt > 0 ? 'ABOVE IT' : 'BELOW IT';
-  const n = Math.round(dFt);
-  return n === 0 ? '0 ft' : `${n > 0 ? '+' : '−'}${Math.abs(n)} ft`;
+  const n = Math.min(995, Math.abs(Math.round(dFt / 5) * 5)); // 5 ft steps: the track keeps heights to 1 m
+  if (level === 'learner') return n === 0 ? 'WITH IT' : `${n} ${dFt > 0 ? 'ABOVE' : 'BELOW'}`;
+  return n === 0 ? '0 ft' : `${dFt > 0 ? '+' : '\u2212'}${n} ft`;
 }
 
 // The chip's box in the HUD's virtual space (main.js renderHud): over the speed tape's top
@@ -112,11 +116,18 @@ export function ghostChipRect(spdX, cy, s = 1, out = {}) {
   return out;
 }
 
-// Whether the ghost is drawn this frame: switched on, a track, the flight live, not skipped, and
-// before your touchdown; the airplane only between its first point and its own touchdown.
-export function ghostShown({ on, track, live, skipped, landed, started, done }) {
-  return !!(on && track && live && !skipped && !landed && started && !done);
+// Whether the ghost is drawn this frame: switched on, a track, the flight live, not skipped, started, and
+// before your touchdown (a ghost that landed first waits on its touchdown point until you do).
+export function ghostShown({ on, track, live, skipped, landed, started }) {
+  return !!(on && track && live && !skipped && !landed && started);
 }
+
+// The airplane's opacity by its distance from the camera (m): gone within FADE_NEAR_M (beside or under
+// you it would fill the windscreen, first-timer panel), full from FADE_FAR_M.
+export const FADE_NEAR_M = 25;
+export const FADE_FAR_M = 70;
+export const GHOST_OPACITY = 0.6;
+export const fadeOpacity = (m) => GHOST_OPACITY * Math.min(1, Math.max(0, (m - FADE_NEAR_M) / (FADE_FAR_M - FADE_NEAR_M)));
 
 // The stored choice: true / false, or null when the player never chose.
 export function loadGhostPref(storage) {
@@ -162,7 +173,7 @@ function ghostGeometry(span) {
 export function createGhost(scene, sim, live, doc = document, storage = () => localStorage) {
   const store = () => { try { return storage(); } catch { return null; } };
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-  const mat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.6, depthWrite: false });
+  const mat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: GHOST_OPACITY, depthWrite: false });
   let mesh = null, meshSpan = 0, dots = null;
   const st = {
     key: null, mk: undefined, lv: null, track: null, end: null, endId: null, pref: null, on: false,
@@ -197,7 +208,8 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
   function load() {
     const m = sim.loadedMission;
     st.mk = sim.missionKey; st.lv = sim.assist;
-    st.key = bestKey(st.mk, st.lv);
+    // The crosswind challenge keeps its best per runway end (main.js, `crosswind_today:<end id>`).
+    st.key = bestKey(st.mk === 'crosswind_today' ? `${st.mk}:${st.endId}` : st.mk, st.lv);
     st.track = null;
     const s = store();
     if (s && st.end && m?.kind === 'final') {
@@ -226,14 +238,14 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
   let uiKey = '';
   function syncUi() {
     if (!btn) return;
-    const has = !!st.track, k = `${has}|${st.on}`;
+    const has = !!st.track, fin = !!st.end, k = `${has}|${st.on}|${fin}`;
     if (k === uiKey) return;
     uiKey = k;
     btn.disabled = !has;
     btn.setAttribute('aria-pressed', String(has && st.on));
     btn.classList.toggle('active', has && st.on);
-    btn.textContent = has ? (st.on ? 'Ghost: ON' : 'Ghost: OFF') : 'Ghost: none yet';
-    if (why) why.textContent = has ? '' : 'Land a new personal best on this approach to race it next time.';
+    btn.textContent = has ? (st.on ? 'Ghost: ON' : 'Ghost: OFF') : fin ? 'Ghost: none yet' : 'Ghost: finals only';
+    if (why) why.textContent = has ? '' : fin ? 'Land a new personal best on this approach to fly against it next time.' : 'The ghost flies on the final-approach missions.';
   }
   if (picker) picker.classList.replace('hidden', 'flex');
   btn?.addEventListener('click', () => {
@@ -263,7 +275,7 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
     if (sim.onGround) { st.landed = true; return hide(); } // your touchdown: the race is over
     const z0 = tr.pts[0].z;
     if (!st.started) {
-      const tj = me.z < z0 ? null : st.seenBefore ? 0 : timeAtAlong(tr, me.z);
+      const tj = me.z < z0 ? null : timeAtAlong(tr, me.z); // ~0 at a live crossing; after a menu, where it was at your distance
       if (st.spawnZ > z0 + START_SLACK_M || (me.z >= z0 && tj == null)) { st.skipped = true; return hide(); } // spawned past it, or past its touchdown
       if (me.z < z0) st.seenBefore = true;
       else { st.started = true; st.t0 = sim.simTime - tj; } // from its start, or where it was at your distance
@@ -274,7 +286,7 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
     if (!(q === st.chipFor)) { st.chipFor = q; st.chip = chipText(st.d, sim.assist); }
     if (st.started && !st.done) {
       st.t = sim.simTime - st.t0;
-      if (!ghostAt(tr, st.t, st.rel)) st.done = true; // the ghost has landed
+      if (!ghostAt(tr, st.t, st.rel)) { st.done = true; st.t = trackSeconds(tr); ghostAt(tr, st.t, st.rel); } // landed: it waits on its touchdown point
     }
     st.shown = ghostShown(st);
     if (reduced.matches) {
@@ -295,6 +307,8 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
     }
     toWorld(st.rel, st.world);
     mesh.position.set(st.world.x, st.world.y, st.world.z);
+    st.opacity = mat.opacity = fadeOpacity(Math.hypot(st.world.x - sim.pos.x, st.world.y - sim.pos.y, st.world.z - sim.pos.z));
+    if (!(st.opacity > 0)) { mesh.visible = false; return; }
     // Nose along the track half a second either side (no kinks at the 1 s points).
     const T = trackSeconds(tr);
     toWorld(ghostAt(tr, Math.max(0, st.t - 0.5), b), a);
@@ -305,7 +319,7 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
     mesh.visible = true;
   }
 
-  // The chip (HUD virtual px, under main.js renderHud's transform): "GHOST" and the height over it.
+  // The chip (HUD virtual px, under main.js renderHud's transform): "vs GHOST" and the height over it.
   function drawHud(ctx, spdX, cy, s) {
     if (!st.chip) return;
     const r = ghostChipRect(spdX, cy, s, rect);
@@ -319,7 +333,7 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
     ctx.textAlign = 'center';
     ctx.fillStyle = '#a5f3fc';
     ctx.font = 'bold 9px monospace';
-    ctx.fillText('GHOST', r.x + r.w / 2, r.y + 10);
+    ctx.fillText('vs GHOST', r.x + r.w / 2, r.y + 10);
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 10px monospace';
     ctx.fillText(st.chip, r.x + r.w / 2, r.y + 22);
@@ -329,8 +343,8 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
   const debug = () => ({
     key: st.key ?? null, hasTrack: !!st.track, end: st.endId, pref: st.pref, on: st.on, live: st.live,
     seenBefore: st.seenBefore, started: st.started, skipped: st.skipped, landed: st.landed, done: st.done, t: st.t,
-    shown: st.shown, meshVisible: !!mesh?.visible, dotsVisible: !!dots?.visible,
-    pos: mesh?.visible ? { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z } : null,
+    shown: st.shown, meshVisible: !!mesh?.visible, opacity: st.opacity ?? null, dotsVisible: !!dots?.visible,
+    pos: st.shown && !reduced.matches ? { ...st.world } : null, // where it is drawn (faded out when within FADE_NEAR_M of you)
     rel: st.shown ? { ...st.rel } : null, deltaFt: st.d, chip: st.chip,
     chipBox: st.box && { ...st.box },
   });

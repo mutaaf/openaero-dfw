@@ -45,7 +45,7 @@ test('a stored best flies as a ghost along its recorded path, and the chip says 
   for (let k = 0; k < 3; k++) {
     const g = await ghostOf(page);
     expect(g.shown).toBe(true);
-    expect(g.meshVisible).toBe(true);
+    expect(g.pos).not.toBe(null); // drawn (faded out while it is this close beside you)
     const want = ghostAt(track, g.t);
     expect(Math.abs(g.rel.x - want.x)).toBeLessThan(2);
     expect(Math.abs(g.rel.y - want.y)).toBeLessThan(2);

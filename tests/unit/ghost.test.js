@@ -1,7 +1,7 @@
 // Ticket 0230: the ghost of your best landing (src/ghost.js).
 import { describe, it, expect } from 'vitest';
 import {
-  trackOf, trackSeconds, ghostAt, heightAtAlong, timeAtAlong, deltaFt, chipText, ghostChipRect, ghostShown, ghostOn,
+  fadeOpacity, FADE_NEAR_M, FADE_FAR_M, GHOST_OPACITY, trackOf, trackSeconds, ghostAt, heightAtAlong, timeAtAlong, deltaFt, chipText, ghostChipRect, ghostShown, ghostOn,
   loadGhostPref, saveGhostPref, createGhost, PREFS_KEY, START_SLACK_M,
   CHIP_TAPE_TOP, CHIP_SCALE_W, CHIP_BELOW_TOP_BAR,
 } from '../../src/ghost.js';
@@ -60,11 +60,16 @@ describe('track maths', () => {
     expect(deltaFt(tr, -300, h + 10 * FT_TO_M)).toBeCloseTo(10, 6);
     expect(deltaFt(tr, -300, h - 25 * FT_TO_M)).toBeCloseTo(-25, 6);
     expect(chipText(deltaFt(tr, -300, h + 10 * FT_TO_M), 'pilot')).toBe('+10 ft');
-    expect(chipText(deltaFt(tr, -300, h - 25 * FT_TO_M), 'learner')).toBe('−25 ft');
-    expect(chipText(0.4, 'pilot')).toBe('0 ft');
+    expect(chipText(deltaFt(tr, -300, h - 25 * FT_TO_M), 'pilot')).toBe('−25 ft');
+    expect(chipText(2.4, 'pilot')).toBe('0 ft'); // 5 ft steps
+    expect(chipText(-13, 'pilot')).toBe('−15 ft');
     expect(chipText(null, 'pilot')).toBe(null);
   });
-  it('Kid reads plain words', () => {
+  it('Learner reads the feet in words, Kid words alone', () => {
+    expect(chipText(34.4, 'learner')).toBe('35 ABOVE');
+    expect(chipText(-12, 'learner')).toBe('10 BELOW');
+    expect(chipText(0.2, 'learner')).toBe('WITH IT');
+    expect(chipText(5000, 'pilot')).toBe('+995 ft');
     expect(chipText(40, 'kid')).toBe('ABOVE IT');
     expect(chipText(-40, 'kid')).toBe('BELOW IT');
     expect(chipText(8, 'kid')).toBe('WITH IT');
@@ -136,7 +141,8 @@ describe('when it is drawn', () => {
   it('only switched on, live (not behind a menu, paused or in the replay), started, before either touchdown', () => {
     expect(ghostShown(base)).toBe(true);
     for (const k of ['on', 'track', 'live', 'started']) expect(ghostShown({ ...base, [k]: k === 'track' ? null : false })).toBe(false);
-    for (const k of ['skipped', 'landed', 'done']) expect(ghostShown({ ...base, [k]: true })).toBe(false);
+    for (const k of ['skipped', 'landed']) expect(ghostShown({ ...base, [k]: true })).toBe(false);
+    expect(ghostShown({ ...base, done: true })).toBe(true); // landed first: it waits on its touchdown point
   });
 });
 
@@ -166,20 +172,25 @@ describe('createGhost (headless)', () => {
     expect(g.debug().started).toBe(true);
     for (const t of [0.5, 3.25, 7, 14.9]) {
       sim.simTime = 10 + t;
-      at(0, 40, -600 + 60 * t);
+      const want = ghostAt(trackOf(PACK), t);
+      at(0, want.y + 13, -600 + 60 * t); // 13 m over it at the same distance
       g.update();
       const dbg = g.debug();
       expect(dbg.shown).toBe(true);
-      expect(dbg.meshVisible).toBe(true);
-      const want = ghostAt(trackOf(PACK), t);
+      expect(dbg.meshVisible).toBe(false); // at your own distance it is under you: faded out
       const geo = approachGeometry(END, dbg.pos); // back into runway metres from the mesh's world position
       expect(Math.abs(geo.crossM - want.x)).toBeLessThan(2);
       expect(Math.abs(-geo.distM - want.z)).toBeLessThan(2);
       expect(Math.abs(dbg.pos.y - END.thrY - want.y)).toBeLessThan(2);
     }
-    sim.simTime = 10 + 15.5; // the ghost has landed
+    sim.simTime = 10 + 15.5; // the ghost has landed: it waits on its touchdown point while you are still flying
+    at(0, 20, -100);
     g.update();
-    expect(g.debug()).toMatchObject({ done: true, shown: false, meshVisible: false });
+    expect(g.debug()).toMatchObject({ done: true, shown: true, meshVisible: true, opacity: GHOST_OPACITY });
+    expect(Math.abs(-approachGeometry(END, g.debug().pos).distM - 300)).toBeLessThan(2);
+    sim.simTime = 30;
+    g.update();
+    expect(g.debug().t).toBe(15);
   });
 
   it('taking over past its first point (the sim flew on behind the start screen): it is where it was at your distance', () => {
@@ -200,6 +211,14 @@ describe('createGhost (headless)', () => {
     expect(r.g.debug()).toMatchObject({ skipped: true, shown: false });
   });
 
+  it('fades out near you (it would fill the windscreen), full from FADE_FAR_M', () => {
+    expect(fadeOpacity(0)).toBe(0);
+    expect(fadeOpacity(FADE_NEAR_M)).toBe(0);
+    expect(fadeOpacity((FADE_NEAR_M + FADE_FAR_M) / 2)).toBeCloseTo(GHOST_OPACITY / 2, 9);
+    expect(fadeOpacity(FADE_FAR_M)).toBe(GHOST_OPACITY);
+    expect(fadeOpacity(5000)).toBe(GHOST_OPACITY);
+  });
+
   it('the chip: + above the ghost at your distance, − below', () => {
     const { g, sim, at } = rig();
     g.update();
@@ -207,9 +226,9 @@ describe('createGhost (headless)', () => {
     at(0, h + 20 * FT_TO_M, -300); sim.simTime = 1;
     g.update();
     expect(g.debug().chip).toBe('+20 ft');
-    at(0, h - 12 * FT_TO_M, -300);
+    at(0, h - 15 * FT_TO_M, -300);
     g.update();
-    expect(g.debug().chip).toBe('−12 ft');
+    expect(g.debug().chip).toBe('−15 ft');
   });
 
   it('no ghost for a mission that spawns past its first point, with no pack, switched off, on another runway end, or not a final', () => {
@@ -250,6 +269,23 @@ describe('createGhost (headless)', () => {
     expect(r.g.debug().shown).toBe(false); // still over until the next flight
     r.g.reset(); r.at(0, 100, -900); r.g.update();
     expect(r.g.debug()).toMatchObject({ landed: false, started: false, seenBefore: true });
+  });
+
+  it('the crosswind challenge finds its best under its runway end (main.js crosswind_today:<end id>)', () => {
+    const st = mem();
+    recordBestTrack(st, 'crosswind_today:KADS_16', PACK, 1, 'KADS_16');
+    const sim = { missionKey: 'crosswind_today', assist: 'pilot', loadedMission: { kind: 'final', distNm: 3 }, activeEnd: END, pos: { x: END.thrX, y: 100, z: END.thrZ }, simTime: 0, onGround: false, spec: {} };
+    const g = createGhost({ add() {}, remove() {} }, sim, () => true, { getElementById: () => null }, () => st);
+    g.update();
+    expect(g.debug().hasTrack).toBe(true);
+  });
+
+  it('a menu opened before its first point and closed past it: the ghost is where it was at your distance, not behind you', () => {
+    const { g, sim, at, setLive } = rig();
+    g.update(); // live, before it: seen
+    setLive(false); at(0, 30, -450); sim.simTime = 7.5; g.update();
+    setLive(true); g.update();
+    expect(g.debug().t).toBeCloseTo(2.5, 6);
   });
 
   it('an old track with no runway end recorded still flies (0229 records have none)', () => {
