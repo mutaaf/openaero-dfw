@@ -50,8 +50,10 @@ export default defineConfig({
     // Phone specs check layout and touch in CSS pixels (the HUD canvas is CSS-sized whatever the
     // ratio), so the 3D view draws at half resolution: the Pixel 7's 2.625 (2x after the resolution
     // cap) made the project 6.6 min, 1x 5.1 (2026-10-27); 1x → 0.5 took it 6.2 → 5.3 min here
-    // (2026-11-13). The device-class probe keeps 1x.
-    { name: 'phone', testMatch: /mobile\.spec|phone-landscape\.spec/, use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 0.5, storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [PILOT] }] }, launchOptions: { args: GL_ARGS } } },
+    // (2026-11-13); 0.5 → 0.25 (every flight spec already used it) took it 5.5 → 5.2 min, 112/112 green
+    // (2026-11-29, main's CI cancelled at 30 min three times on f7f8738, 432/432 green on the one that finished).
+    // The device-class probe keeps 1x.
+    { name: 'phone', testMatch: /mobile\.spec|phone-landscape\.spec/, use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 0.25, storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [PILOT] }] }, launchOptions: { args: GL_ARGS } } },
     // The frame-time probe runs alone, after everything else: sharing SwiftShader's CPU
     // with a parallel flight test swung the same build from 207 to 314 ms a frame.
     { name: 'perf', testMatch: /perf\.spec/, dependencies: ['desktop', 'phone', 'device-layout'], use: { ...DESKTOP, deviceScaleFactor: 1 } },
