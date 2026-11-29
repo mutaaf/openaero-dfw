@@ -1,8 +1,9 @@
 // The stabilized gate's verdict on the HUD (0020; a lazy chunk main.js fetches after boot, 0137):
 // STABILIZED / UNSTABILIZED and the failing items, three a line, for a few seconds after the gate.
 // Also the altitude tape's caption and its plain words for Kid and Learner (0140), and the speed tape's
-// trim bug and low-speed band (0156), off the boot JS.
-import { stallBand } from './hudLayout.js';
+// trim bug and low-speed band (0156), and the wind box (0075, moved here by 0230), off the boot JS.
+import { stallBand, windArrowDeg } from './hudLayout.js';
+import { DEG_TO_RAD } from './constants.js';
 
 // Where (pure, tested): 24 px + 16 a line of failing items (two at most), cy + 76 down, 240 px across,
 // under the boresight between the tapes. On a screen held upright too short for that over the touch
@@ -266,5 +267,43 @@ export function drawStallBand(ctx, x, y, stallKts, iasKts) {
   if (b.amber) {
     ctx.fillStyle = '#f59e0b';
     ctx.fillRect(x - 7, b.amberTop, 3, b.amberBot - b.amberTop);
+  }
+}
+
+// The wind box (0075; moved from main.js, 0230, off the boot JS): r is main.js's windBoxRect, hw sim.hudWind
+// (its text refreshed once a second by syncWeatherUI, so nothing is built here).
+export function drawWindBox(ctx, r, hw, hdgDeg) {
+  // Calm is quiet but still legible: a dim border, the text at full contrast.
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.7)';
+  ctx.strokeStyle = hw.calm ? '#475569' : hw.bumpy || hw.storm ? '#fcd34d' : '#38bdf8'; // amber edge on a bumpy day, even under WET RWY / IFR (0195)
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 9px monospace';
+  ctx.fillStyle = hw.wet || hw.bumpy || hw.storm ? '#fcd34d' : hw.live ? '#6ee7b7' : '#cbd5e1';
+  ctx.fillText(hw.source, r.x + 3, r.y + 10);
+  const arrow = windArrowDeg(hw.dirDeg, hw.kts, hdgDeg);
+  if (arrow !== null) {
+    ctx.save();
+    ctx.translate(r.x + 12, r.y + 37);
+    ctx.rotate(arrow * DEG_TO_RAD);
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.fillStyle = '#e0f2fe';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 9); ctx.lineTo(0, -4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -10); ctx.lineTo(5, -3); ctx.lineTo(-5, -3); ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.font = 'bold 10px monospace';
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillText(hw.speed, r.x + 3, r.y + 22);
+  if (hw.xw) {
+    ctx.fillText(hw.xw, r.x + 24, r.y + 35);
+    ctx.fillStyle = hw.hwKts < 0 ? '#fcd34d' : '#e0f2fe';
+    ctx.fillText(hw.hw, r.x + 24, r.y + 47);
   }
 }

@@ -121,12 +121,13 @@ adding aircraft or modes. Never claim something is "live" or "real" unless it is
    the autopilot tutor `openaero_tutor_v1 = { v: 1, on, at }` (`src/apTutor.js`); the assist
    level `openaero_assist_v1 = { v: 1, level, at }` (`src/assists.js`); the clean view
    `openaero_view_v1 = { v: 1, clean, at }` (`src/viewPrefs.js`); sound, camera, the last mission flown and phone tilt steering
-  `openaero_prefs_v1 = { v: 1, sound, camera, mission, tilt, at }` (`src/prefs.js`, 0022; `tilt` 0231: off unless stored `true`); haptics
+  `openaero_prefs_v1 = { v: 1, sound, camera, mission, tilt, ghost, at }` (`src/prefs.js`, 0022; `tilt` 0231: off unless stored `true`; `ghost` 0230,
+   written by src/ghost.js and kept by savePrefs: absent = on, off for Kid); haptics
    `openaero_haptics_v1 = { v: 1, on, at }` (`src/haptics.js`); the player's keys
    `openaero_keys_v1 = { v: 1, map, labels, at }` (`src/keyMap.js`, 0171; anything invalid falls back
    to the default keys); the touch hand `openaero_hand_v1 = { v: 1, left, at }` (`src/handPrefs.js`, 0221;
    anything but `left: true` is right-handed); the best landing's final approach
-   `openaero_besttrack_v1 = { v: 1, tracks: { <missionKey>: { v: 1, dt, pts, at } } }` (`src/bestTrack.js`, 0229:
+   `openaero_besttrack_v1 = { v: 1, tracks: { <missionKey>: { v: 1, dt, pts, at, end } } }` (`src/bestTrack.js`, 0229; `end` the runway end's id, 0230, absent on older records:
    written only on a new personal best, the same keys as `openaero_best`, at most 40). Kid and Learner keep
    their personal bests under `<missionKey>@kid` / `@learner` in `openaero_best`; Pilot keeps
    the plain mission key.
@@ -193,7 +194,18 @@ src/bestTrack.js    the best landing's track (0229, in the results chunk; the gh
                     touchdown (packTrack: the touchdown sample and a second apart back from it, interpolated; runway metres
                     x across, y above the threshold, z past it, rounded to 1 m; < 1.5 kB) into openaero_besttrack_v1. Not a
                     crash, a lesson with its own track plot, a landing off the runway or under 5 s; prune to 40 keys
-                    (oldest at); never throws. tests/unit/bestTrack.test.js, e2e landing.spec.js
+                    (oldest at); never throws. Records the runway end's id (`end`, 0230). tests/unit/bestTrack.test.js, e2e landing.spec.js
+src/ghost.js        the ghost of your best landing (0230, a lazy chunk fetched after boot; shares bestTrack.js with results.js): on a
+                    'final' mission whose best key (assistBestKey's, inlined) has a track for that runway end, a see-through low-poly
+                    airplane (one merged geometry, one draw call, MeshBasicMaterial, no shadow) flies the track on the sim's clock from
+                    when you reach its first point's distance; taking over past it (the sim flies behind the start screen) joins it
+                    where it was at your distance (timeAtAlong); a mission spawning past it (distNm) or past its touchdown gets none.
+                    The HUD chip GHOST ±N ft (your height over its height at your distance; Kid ABOVE IT / BELOW IT / WITH IT) sits over
+                    the speed tape's top (ghostChipRect, hudLayout.js's numbers pinned by a unit card), left out under the phone's top
+                    bar (sideways under ~380 px tall). Hidden behind the start screen and results card, paused, in the replay
+                    (main.js tiltLive + !replaying) and from your touchdown; reduced motion: no airplane, the track as static dots.
+                    Options: Ghost ON/OFF (#ghostPicker; "none yet" with no track), openaero_prefs_v1.ghost. main.js calls update,
+                    drawHud, reset (loadScenario) and debug (?debug snapshot's ghost). tests/unit/ghost.test.js, e2e ghost.spec.js
 src/coach.js        landing coach on every final (0073): gear, flaps, speed, centreline, PAPI,
                     sink, flare/de-crab, then the rollout (pure state machine) + seen flag;
                     e2e specs import `test` from tests/e2e/fixtures.js (speech stubbed: silent)
@@ -993,6 +1005,9 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-11-29 (0230): 200.86 kB (the ghost's lazy import and its four calls (update, drawHud, reset, the snapshot) and savePrefs keeping the
+stored ghost, paid for by the HUD wind box's drawing moving into the lazy gateVerdict.js (drawWindBox; main.js keeps windBoxRect for the
+altitude tab's words), −0.09 kB net from 0232's 200.95; the ghost is ghost.js's 3.2 kB lazy chunk).
 2026-11-29 (0232): 200.95 kB (the tailwind landing's mission entry and blurb, currentWeather's lesson air, refreshWeather's airspeed keep before the
 start, its refreshWeather on the chunk's arrival, the flap lever stepping up in its go-around and createShortField's tailwind argument, +0.20 kB over 0231's 200.75; the scenario wind, the go-around call and the card's words are
 shortField.js's lazy chunk). ~50 B of headroom: the next boot feature trims first.

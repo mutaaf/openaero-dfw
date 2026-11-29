@@ -2498,6 +2498,7 @@ function renderHud() {
   hudCtx.font = '12px monospace';
 
   drawWindBox(w, h, hdgDeg);
+  ghost?.drawHud(hudCtx, spdX, cy, s); // 0230: over the speed tape
 
   // ILS Guidance Crosshairs
   // Fly-to bars: the localizer bar sits where the centreline is (left when you're right of
@@ -2542,6 +2543,7 @@ function renderHud() {
 
 const ILS_DASH = [3, 3], NO_DASH = [];
 let gateVerdict = null; // gateVerdict.js (lazy, fetched after boot): draws the stabilized gate's verdict
+let ghost = null; // ghost.js (0230, lazy): the best landing's ghost and its HUD chip
 
 // Screen position (HUD canvas px) of a world point, or null behind the camera.
 const _hudP = new THREE.Vector3();
@@ -2597,41 +2599,7 @@ let trimShown = false;
 // hudLayout.js; the text is refreshed once a second (syncWeatherUI), so nothing is built here.
 const _windBox = windBoxRect(1, 1);
 function drawWindBox(w, h, hdgDeg) {
-  const r = windBoxRect(w, h, _windBox, leftHanded);
-  const hw = sim.hudWind;
-  // Calm is quiet but still legible: a dim border, the text at full contrast.
-  hudCtx.fillStyle = 'rgba(2, 6, 23, 0.7)';
-  hudCtx.strokeStyle = hw.calm ? '#475569' : hw.bumpy || hw.storm ? '#fcd34d' : '#38bdf8'; // amber edge on a bumpy day, even under WET RWY / IFR (0195)
-  hudCtx.fillRect(r.x, r.y, r.w, r.h);
-  hudCtx.strokeRect(r.x, r.y, r.w, r.h);
-  hudCtx.textAlign = 'left';
-  hudCtx.font = 'bold 9px monospace';
-  hudCtx.fillStyle = hw.wet || hw.bumpy || hw.storm ? '#fcd34d' : hw.live ? '#6ee7b7' : '#cbd5e1';
-  hudCtx.fillText(hw.source, r.x + 3, r.y + 10);
-  const arrow = windArrowDeg(hw.dirDeg, hw.kts, hdgDeg);
-  if (arrow !== null) {
-    hudCtx.save();
-    hudCtx.translate(r.x + 12, r.y + 37);
-    hudCtx.rotate(arrow * DEG_TO_RAD);
-    hudCtx.strokeStyle = '#e0f2fe';
-    hudCtx.fillStyle = '#e0f2fe';
-    hudCtx.lineWidth = 2;
-    hudCtx.beginPath();
-    hudCtx.moveTo(0, 9); hudCtx.lineTo(0, -4);
-    hudCtx.stroke();
-    hudCtx.beginPath();
-    hudCtx.moveTo(0, -10); hudCtx.lineTo(5, -3); hudCtx.lineTo(-5, -3); hudCtx.closePath();
-    hudCtx.fill();
-    hudCtx.restore();
-  }
-  hudCtx.font = 'bold 10px monospace';
-  hudCtx.fillStyle = '#e0f2fe';
-  hudCtx.fillText(hw.speed, r.x + 3, r.y + 22);
-  if (hw.xw) {
-    hudCtx.fillText(hw.xw, r.x + 24, r.y + 35);
-    hudCtx.fillStyle = hw.hwKts < 0 ? '#fcd34d' : '#e0f2fe';
-    hudCtx.fillText(hw.hw, r.x + 24, r.y + 47);
-  }
+  gateVerdict?.drawWindBox(hudCtx, windBoxRect(w, h, _windBox, leftHanded), sim.hudWind, hdgDeg); // lazy (0230: off the boot JS)
 }
 
 // Flare cue (0073): under 60 ft, FLARE above the boresight (and IDLE with power on from 20 ft of radio
@@ -3018,6 +2986,7 @@ function loadScenario(key, final = null) {
   }
   photoreal?.noteSessionReuse(); // a new mission keeps the same Google session (usage counter)
   if (sim.activeEnd) Object.assign(sim.approach, approachGeometry(sim.activeEnd, sim.pos));
+  ghost?.reset();
   byId('rngThrottle').value = Math.round(sim.throttle * 100);
   syncMissionPicker(mission);
 }
@@ -3833,6 +3802,7 @@ function renderLoop(time) {
   if (!sim.paused) updateCoach(dt);
   syncWeatherUI(dt);
   if (replaying) replaying.step(dt); else updateCamera();
+  ghost?.update(!!replaying);
   updateSkyAndLights(time / 1000);
   precipFx?.update(dt, camera, sim.windVec, idle);
   if (!gfx.lost) terrainLod.update(dt, camera);
@@ -3905,6 +3875,7 @@ window.openaeroDebug = () => {
     inputSource: sim.inputSource,
     stick: { ...sim.stick },
     tilt: sim.tilt && { ...sim.tilt, on: tiltOn },
+    ghost: ghost?.debug(),
     simTime: sim.simTime,
     missionRunway: m.airport ? `${m.airport}_${m.rwy}` : null,
     activeRunway: sim.activeEnd?.id ?? null,
@@ -4109,6 +4080,7 @@ function boot() {
   }).catch((err) => console.warn('Sky unavailable, plain haze instead:', err.message));
   loadResults().catch(() => {}); // retried at the card
   import('./gateVerdict.js').then((m) => (gateVerdict = m), console.warn); // the gate's HUD verdict (0137)
+  import('./ghost.js').then((m) => (ghost = m.createGhost(scene, sim, tiltLive)), console.warn); // the best landing's ghost (0230)
   import('./ads.js').then((m) => {
     ads = m.createAds({
       level: () => sim.assist,
