@@ -101,4 +101,4 @@ Keeper 2026-11-01: boot JS 199.70 kB gz (budget 201 kB), one three.js copy; no f
 
 Keeper 2026-11-22: boot JS 197.20 kB gz (budget 201 kB) after patch/minor dep bumps, one three.js copy; no frame-time probe run (no Playwright browser step this run).
 
-Keeper 2026-11-29: boot JS 196.66 kB gz (budget 201 kB) after patch/minor dep bumps (playwright 1.65.1, vite 8.4.0, wrangler 4.169.1, postcss/autoprefixer, 3d-tiles-renderer 0.5.4), one three.js copy; no frame-time probe run (no Playwright browser step this run). Main CI green on 7f195f9, production 200.
+Keeper 2026-11-29: boot JS 200.87 kB gz (budget 201 kB) after patch/minor dep bumps (playwright 1.65.1, vite 8.4.0, wrangler 4.169.1, postcss/autoprefixer, 3d-tiles-renderer 0.5.4), one three.js copy; no frame-time probe run (no Playwright browser step this run). Main CI green on 7f195f9, production 200.
