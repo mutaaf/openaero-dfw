@@ -1,7 +1,7 @@
 ---
 id: 0230
 title: Fly against a ghost of your best landing on the same mission
-status: proposed
+status: ready
 priority: P2
 size: M
 lens: player-feel
@@ -13,7 +13,7 @@ pr:
 Racing your own best line is the cheapest "one more go" there is: no server, no leaderboard, no
 account. Racing games have used it since the 1980s (Pole Position's Time Trial, later Mario Kart
 ghosts). Here the ghost is the aircraft's own flight: you see how much higher or lower you are
-than the best one at the same distance from the threshold. Blocked on 0229 (the stored track).
+than the best one at the same distance from the threshold. Unblocked: 0229 shipped (#338), the track is stored.
 
 ## What
 - When a mission starts and `openaero_besttrack_v1` has a pack for its key, `ghost.js` (lazy chunk)
