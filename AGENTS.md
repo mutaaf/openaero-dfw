@@ -200,7 +200,10 @@ src/ghost.js        the ghost of your best landing (0230, a lazy chunk fetched a
                     airplane (one merged geometry, one draw call, MeshBasicMaterial, no shadow) flies the track on the sim's clock from
                     when you reach its first point's distance; taking over past it (the sim flies behind the start screen) joins it
                     where it was at your distance (timeAtAlong); a mission spawning past it (distNm) or past its touchdown gets none.
-                    The HUD chip GHOST ±N ft (your height over its height at your distance; Kid ABOVE IT / BELOW IT / WITH IT) sits over
+                    It fades out within 25 m of you (fadeOpacity: beside or under you it filled the windscreen), so it is seen once
+                    ahead; landed first, it waits on its touchdown point. crosswind_today's best is crosswind_today:<end id>.
+                    The HUD chip "vs GHOST" (your height over its height at your distance, 5 ft steps: Pilot ±N ft, Learner N ABOVE /
+                    BELOW, Kid ABOVE IT / BELOW IT / WITH IT; height only, not who is ahead) sits over
                     the speed tape's top (ghostChipRect, hudLayout.js's numbers pinned by a unit card), left out under the phone's top
                     bar (sideways under ~380 px tall). Hidden behind the start screen and results card, paused, in the replay
                     (main.js tiltLive + !replaying) and from your touchdown; reduced motion: no airplane, the track as static dots.
@@ -1005,9 +1008,9 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
-2026-11-29 (0230): 200.86 kB (the ghost's lazy import and its four calls (update, drawHud, reset, the snapshot) and savePrefs keeping the
-stored ghost, paid for by the HUD wind box's drawing moving into the lazy gateVerdict.js (drawWindBox; main.js keeps windBoxRect for the
-altitude tab's words), −0.09 kB net from 0232's 200.95; the ghost is ghost.js's 3.2 kB lazy chunk).
+2026-11-29 (0230): 200.87 kB (the ghost's lazy import and its four calls (update, drawHud, reset, the snapshot) and savePrefs keeping the
+stored ghost and the gate chunk's retry (the wind box now waits for it), paid for by the HUD wind box's drawing moving into the lazy gateVerdict.js (drawWindBox; main.js keeps windBoxRect for the
+altitude tab's words), −0.08 kB net from 0232's 200.95; the ghost is ghost.js's 3.2 kB lazy chunk).
 2026-11-29 (0232): 200.95 kB (the tailwind landing's mission entry and blurb, currentWeather's lesson air, refreshWeather's airspeed keep before the
 start, its refreshWeather on the chunk's arrival, the flap lever stepping up in its go-around and createShortField's tailwind argument, +0.20 kB over 0231's 200.75; the scenario wind, the go-around call and the card's words are
 shortField.js's lazy chunk). ~50 B of headroom: the next boot feature trims first.

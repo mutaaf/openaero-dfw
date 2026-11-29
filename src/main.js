@@ -4079,7 +4079,8 @@ function boot() {
     applySun();       // sky, stars, Moon and the caption
   }).catch((err) => console.warn('Sky unavailable, plain haze instead:', err.message));
   loadResults().catch(() => {}); // retried at the card
-  import('./gateVerdict.js').then((m) => (gateVerdict = m), console.warn); // the gate's HUD verdict (0137)
+  const gv = () => import('./gateVerdict.js').then((m) => (gateVerdict = m), () => setTimeout(gv, 5000)); // the gate's verdict (0137), the wind box (0230): retried
+  gv();
   import('./ghost.js').then((m) => (ghost = m.createGhost(scene, sim, tiltLive)), console.warn); // the best landing's ghost (0230)
   import('./ads.js').then((m) => {
     ads = m.createAds({

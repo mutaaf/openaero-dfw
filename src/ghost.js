@@ -18,7 +18,7 @@
 // with nothing stored it is on, but off for Kid. Pure helpers are exported for tests/unit/ghost.test.js.
 import * as THREE from 'three';
 import { loadBestTracks } from './bestTrack.js';
-import { approachGeometry, courseVector } from './airports.js';
+import { courseVector } from './airports.js';
 import { FT_TO_M } from './constants.js';
 
 export const PREFS_KEY = 'openaero_prefs_v1'; // prefs.js's (pinned by a unit card: a boot import would grow the boot chunk)
@@ -183,8 +183,9 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
   const a = { x: 0, y: 0, z: 0 }, b = { x: 0, y: 0, z: 0 }, me = { x: 0, y: 0, z: 0 }, rect = {}, box = {};
 
   // Runway metres → world (approachGeometry's frame inverted: along d, across d rotated right).
+  const d = { x: 0, z: 0 }; // the end's course, set at reset (no per-frame object)
   const toWorld = (p, out) => {
-    const e = st.end, d = courseVector(e.hdgT);
+    const e = st.end;
     out.x = e.thrX + p.z * d.x - p.x * d.z;
     out.z = e.thrZ + p.z * d.z + p.x * d.x;
     out.y = (e.thrY ?? 0) + p.y;
@@ -192,7 +193,7 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
   };
 
   function buildDots() {
-    if (dots) { scene.remove(dots); dots.geometry.dispose(); dots = null; }
+    if (dots) { scene.remove(dots); dots.geometry.dispose(); dots.material.dispose(); dots = null; }
     if (!st.track) return;
     const arr = new Float32Array(st.track.pts.length * 3);
     st.track.pts.forEach((p, i) => { toWorld(p, a); arr[i * 3] = a.x; arr[i * 3 + 1] = a.y; arr[i * 3 + 2] = a.z; });
@@ -200,7 +201,7 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
     g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     dots = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xa5f3fc, size: 6, sizeAttenuation: false, transparent: true, opacity: 0.8, depthWrite: false }));
     dots.visible = false;
-    dots.renderOrder = 10;
+    dots.renderOrder = 4.8; // after touchdownFeel.js's 4.5, before the clouds and rain (5)
     dots.frustumCulled = false;
     scene.add(dots);
   }
@@ -227,6 +228,7 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
     const m = sim.loadedMission;
     st.end = m?.kind === 'final' ? sim.activeEnd : null;
     st.endId = st.end?.id ?? null;
+    if (st.end) Object.assign(d, courseVector(st.end.hdgT));
     st.spawnZ = -(m?.distNm ?? 0) * NM_M; // where the mission put you (the sim may have flown on since)
     st.seenBefore = st.started = st.skipped = st.landed = st.done = false;
     st.t = 0;
@@ -270,8 +272,8 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
     st.live = !replaying && live();
     if (!st.on || !st.track || !st.live || st.skipped || st.landed) return hide();
     const tr = st.track, e = st.end;
-    const g = approachGeometry(e, sim.pos);
-    me.x = g.crossM; me.y = sim.pos.y - (e.thrY ?? 0); me.z = -g.distM;
+    const rx = sim.pos.x - e.thrX, rz = sim.pos.z - e.thrZ; // approachGeometry's frame, inline (no per-frame objects)
+    me.x = -rx * d.z + rz * d.x; me.y = sim.pos.y - (e.thrY ?? 0); me.z = rx * d.x + rz * d.z;
     if (sim.onGround) { st.landed = true; return hide(); } // your touchdown: the race is over
     const z0 = tr.pts[0].z;
     if (!st.started) {
@@ -300,7 +302,7 @@ export function createGhost(scene, sim, live, doc = document, storage = () => lo
     if (!mesh || meshSpan !== span) {
       if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); }
       mesh = new THREE.Mesh(ghostGeometry(span), mat);
-      mesh.renderOrder = 10;
+      mesh.renderOrder = 4.8;
       mesh.rotation.order = 'YXZ';
       meshSpan = span;
       scene.add(mesh);
