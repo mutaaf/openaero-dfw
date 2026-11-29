@@ -18,7 +18,7 @@ import { assistConfig, createAssistState, shapeControls, slewRudder, autoConfigu
 import { coachTarget } from '../../src/coach.js';
 import { missionByKey } from '../../src/missions.js';
 import { kidLiftM, wakeResult, createWake, DONE_NOTE } from '../../src/wake.js';
-import { SHORT_FIELD_KEY, kidKts as sfKidKts, kidLiftM as sfKidLiftM, LONG_M as SF_LONG_M, FULL_FLAPS as SF_FULL_FLAPS } from '../../src/shortField.js';
+import { SHORT_FIELD_KEY, TAILWIND_KEY, TAIL_KTS, tailwindWx, longM as sfLongM, kidKts as sfKidKts, kidLiftM as sfKidLiftM, LONG_M as SF_LONG_M, FULL_FLAPS as SF_FULL_FLAPS } from '../../src/shortField.js';
 import { AIM_POINT_M } from '../../src/airports.js';
 import { makeBody, fly, attitude, turbulentAir } from './harness.js';
 
@@ -461,6 +461,19 @@ describe('Kid hands off on the short-field lesson touches down in the first 1,00
       expect(r.td.iasKts).toBeLessThan(61);
     });
   }
+});
+
+// The tailwind lesson (0232): the short-field lesson in its scenario 10 kt from behind. Kid hands off lands it on the
+// runway, gently, inside the line stretched for the tailwind (Fig. 5-11 note 2: x1.5), with no crash.
+describe('Kid hands off on the tailwind lesson lands it (ticket 0232)', () => {
+  it(`kads_16_tailwind, ${TAIL_KTS} kt from behind`, () => {
+    const wx = tailwindWx(runwayEnd('KADS', '16'));
+    const r = flyKidFinal('c172', TAILWIND_KEY, { fromDeg: wx.windDirDeg, kts: wx.windKts }, null, null, 0, 0, 1, sfKidLiftM, sfKidKts, SF_FULL_FLAPS);
+    log('c172', TAILWIND_KEY, `${TAIL_KTS} kt tailwind`, r);
+    expectLanded(r);
+    expect(r.td.pastThrM).toBeLessThanOrEqual(sfLongM(-TAIL_KTS) - 30);
+    expect(r.thrFt).toBeGreaterThan(20);
+  });
 });
 
 // Ticket 0195: a gusty day's turbulence (turbulence.js, Dryden on the METAR) at Kid's share (half, none below 200 ft), with the gust
