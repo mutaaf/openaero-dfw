@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { layoutRunwayLights, LIGHT } from '../../src/runwayLights.js';
+import { layoutRunwayLights, LIGHT, tdzLastBarFt } from '../../src/runwayLights.js';
 import { RUNWAYS_GEOM, runwayEndById, runwayEnd, courseVector } from '../../src/airports.js';
 
 const FT = 0.3048;
@@ -45,4 +45,150 @@ describe('runway lights (ticket 0011)', () => {
       .filter((p) => Math.abs(p.cross) < 10 && p.before > 0 && p.before < 1000);
     expect(Math.max(...far.map((p) => p.before))).toBeCloseTo(1400 * FT, 0);
   });
+});
+
+// Ticket 0234: the centreline's colour code and the touchdown zone's light bars (AIM 2-1-5;
+// AC 150/5340-30J 3.3.1.2, 3.3.2 and Fig. A-35).
+describe('centreline colour code and touchdown zone lights (ticket 0234)', () => {
+  const CENTRE = [LIGHT.centre, LIGHT.centreRed];
+  // Along the runway from end `from`'s physical end towards the other end, and across it.
+  const along = (from, L) => {
+    const c = courseVector(from.hdgT);
+    const dx = L.x - from.endX, dz = L.z - from.endZ;
+    return { s: dx * c.x + dz * c.z, cross: dx * c.z - dz * c.x };
+  };
+  // What a pilot rolling down `land` sees: lights shining back at them (dir against the
+  // landing course) or omnidirectional, on the centreline, sorted by distance to the far end.
+  function centrelineSeenLanding(ls, land, far, lengthM) {
+    const c = courseVector(land.hdgT);
+    return ls.filter((L) => CENTRE.includes(L.kind))
+      .filter((L) => (L.dirX === 0 && L.dirZ === 0) || L.dirX * c.x + L.dirZ * c.z < -0.99)
+      .map((L) => ({ L, toEnd: lengthM - along(land, L).s, cross: along(land, L).cross }))
+      // The centreline runs down the first end's published heading, a few metres off the far end's.
+      .filter((p) => Math.abs(p.cross) < 5 && p.toEnd > 0 && p.toEnd < lengthM)
+      .sort((a, b) => b.toEnd - a.toEnd);
+  }
+
+  for (const [land, far] of [['35C', '17C'], ['17C', '35C']]) {
+    it(`KDFW ${land}: white, then red/white from 3,000 ft to go, then red for the last 1,000 ft`, () => {
+      const e = runwayEnd('KDFW', land), o = runwayEnd('KDFW', far);
+      const rw = RUNWAYS_GEOM.find((r) => r.ends.includes(e.id));
+      const seen = centrelineSeenLanding(lights, e, o, rw.lengthM);
+      // One light every 50 ft, each seen exactly once from this direction.
+      expect(seen.length).toBe(Math.floor((rw.lengthM - 25 * FT) / (50 * FT)) + 1);
+      for (const p of seen) {
+        if (p.toEnd > 3000 * FT) expect(p.L.kind, `${(p.toEnd / FT).toFixed(0)} ft to go`).toBe(LIGHT.centre);
+        else if (p.toEnd <= 1000 * FT) expect(p.L.kind, `${(p.toEnd / FT).toFixed(0)} ft to go`).toBe(LIGHT.centreRed);
+      }
+      const mid = seen.filter((p) => p.toEnd <= 3000 * FT && p.toEnd > 1000 * FT);
+      expect(mid.length).toBe(40);
+      expect(mid[0].L.kind).toBe(LIGHT.centreRed); // AC 3.3.1.2: "starting with red"
+      for (let i = 1; i < mid.length; i++) expect(mid[i].L.kind).not.toBe(mid[i - 1].L.kind);
+    });
+  }
+
+  it('the colour belongs to the direction: the same fixture is white seen from the other end', () => {
+    const e = runwayEnd('KDFW', '35C');
+    const red = lights.filter((L) => L.kind === LIGHT.centreRed && L.airport === 'KDFW');
+    expect(red.length).toBeGreaterThan(0);
+    expect(red.every((L) => L.dirX !== 0 || L.dirZ !== 0)).toBe(true); // never omnidirectional unless both sides agree
+    // A red light near 17C's end, shining at a 35C rollout, has a white twin shining the other way.
+    const c = courseVector(e.hdgT);
+    const r0 = red.find((L) => L.dirX * c.x + L.dirZ * c.z < -0.99 && Math.abs(along(e, L).cross) < 5);
+    const twin = lights.find((L) => L !== r0 && Math.hypot(L.x - r0.x, L.z - r0.z) < 0.01 && CENTRE.includes(L.kind));
+    expect(twin.kind).toBe(LIGHT.centre);
+    expect(twin.dirX * c.x + twin.dirZ * c.z).toBeGreaterThan(0.99);
+  });
+
+  // A synthetic runway along true north, its thresholds at its physical ends.
+  function synthetic(lengthFt) {
+    const lengthM = lengthFt * FT;
+    const endA = { id: 'T_36', hdgT: 0, endX: 0, endZ: 0, thrX: 0, thrZ: 0 };
+    const cA = courseVector(0);
+    const endB = { id: 'T_18', hdgT: 180, endX: cA.x * lengthM, endZ: cA.z * lengthM, thrX: cA.x * lengthM, thrZ: cA.z * lengthM };
+    const byId = { T_36: endA, T_18: endB };
+    const rw = { airport: 'TEST', ends: ['T_36', 'T_18'], widthM: 150 * FT, lengthM, ax: 0, az: 0, bx: endB.endX, bz: endB.endZ };
+    return { ls: layoutRunwayLights([rw], (id) => byId[id]), endA, endB, lengthM };
+  }
+
+  function tdzBars(ls, end) {
+    const c = courseVector(end.hdgT);
+    const bars = new Map();
+    for (const L of ls.filter((L) => L.kind === LIGHT.tdz)) {
+      const dx = L.x - end.thrX, dz = L.z - end.thrZ;
+      const s = dx * c.x + dz * c.z, cross = dx * c.z - dz * c.x;
+      if (!(L.dirX * c.x + L.dirZ * c.z < -0.99) || Math.abs(cross) > 15) continue; // this runway's, facing its approach
+      const k = Math.round(s / (100 * FT));
+      (bars.get(k) ?? bars.set(k, []).get(k)).push({ s, cross });
+    }
+    return [...bars.entries()].sort((a, b) => a[0] - b[0]);
+  }
+
+  it('KDFW 35C: touchdown zone bars every 100 ft from 100 ft to 3,000 ft past the threshold, facing the approach', () => {
+    const e = runwayEnd('KDFW', '35C');
+    const bars = tdzBars(lights, e);
+    expect(bars.map(([k]) => k)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+    for (const [k, ls] of bars) {
+      expect(ls.length).toBe(6); // two bars of three
+      for (const p of ls) expect(p.s).toBeCloseTo(k * 100 * FT, 1); // measured down the published heading, laid down the surveyed line
+      const mid = ls.reduce((t, p) => t + p.cross, 0) / ls.length; // the bar pair's own axis
+      const offs = ls.map((p) => Math.abs(p.cross - mid) / FT).sort((a, b) => a - b);
+      expect(offs[0]).toBeCloseTo(18, 1); // inner lights 36 ft apart (Fig. A-35)
+      expect(offs[5]).toBeCloseTo(28, 1); // three lights 5 ft apart
+      expect(ls.filter((p) => p.cross > mid).length).toBe(3);
+    }
+  });
+
+  it('every runway with a centreline has touchdown zone bars on both ends, and no other runway has any', () => {
+    for (const r of RUNWAYS_GEOM) {
+      const hasCl = lights.some((L) => L.airport === r.airport && CENTRE.includes(L.kind) && onRunway(r, L));
+      for (const id of r.ends) {
+        const n = tdzBars(lights, runwayEndById(id)).length;
+        expect(n, `${id}`).toBe(hasCl ? 30 : 0);
+      }
+    }
+  });
+
+  it('a runway under 6,000 ft stops its touchdown zone at half its length; its centreline still counts from the far end', () => {
+    // The centreline rule (> 2,300 m) leaves no real short runway with these lights: a synthetic
+    // 7,600 ft runway (3,000 ft cap) and the half-length rule checked on the layout's own cut-off.
+    const long = synthetic(7600);
+    expect(tdzBars(long.ls, long.endA).at(-1)[0]).toBe(30);
+    expect(tdzBars(long.ls, long.endB).at(-1)[0]).toBe(30);
+    const seen = centrelineSeenLanding(long.ls, long.endA, long.endB, long.lengthM);
+    expect(seen.filter((p) => p.L.kind === LIGHT.centreRed && p.toEnd > 3000 * FT)).toEqual([]);
+    expect(seen.filter((p) => p.toEnd <= 1000 * FT).every((p) => p.L.kind === LIGHT.centreRed)).toBe(true);
+    expect(tdzLastBarFt(5000)).toBe(2500);
+    expect(tdzLastBarFt(5950)).toBe(2900);
+    expect(tdzLastBarFt(6000)).toBe(3000);
+    expect(tdzLastBarFt(11000)).toBe(3000);
+  });
+
+  it('the centreline runs down the middle of every end\'s touchdown zone bars (the surveyed line, not one end\'s heading)', () => {
+    for (const r of RUNWAYS_GEOM) {
+      for (const id of r.ends) {
+        const end = runwayEndById(id);
+        const c = courseVector(end.hdgT);
+        const tdz = lights.filter((L) => L.kind === LIGHT.tdz && L.dirX * c.x + L.dirZ * c.z < -0.99)
+          .filter((L) => { const dx = L.x - end.thrX, dz = L.z - end.thrZ; return Math.abs(dx * c.z - dz * c.x) < 30 && dx * c.x + dz * c.z > 0 && dx * c.x + dz * c.z < 950; });
+        if (!tdz.length) continue;
+        // Each bar pair's midpoint is on the runway's axis there; the nearest centreline light is on it too.
+        const byBar = new Map();
+        for (const L of tdz) { const k = Math.round(((L.x - end.thrX) * c.x + (L.z - end.thrZ) * c.z) / (100 * FT)); (byBar.get(k) ?? byBar.set(k, []).get(k)).push(L); }
+        for (const [k, bar] of byBar) {
+          const mx = bar.reduce((t, L) => t + L.x, 0) / bar.length, mz = bar.reduce((t, L) => t + L.z, 0) / bar.length;
+          const near = Math.min(...lights.filter((L) => CENTRE.includes(L.kind) && L.airport === r.airport)
+            .map((L) => { const dx = L.x - mx, dz = L.z - mz; return Math.abs(dx * c.z - dz * c.x) + (Math.abs(dx * c.x + dz * c.z) < 8 ? 0 : 1e9); }));
+          expect(near, `${id} bar ${k}`).toBeLessThan(1);
+        }
+      }
+    }
+  });
+
+  function onRunway(r, L) {
+    const dx = L.x - r.ax, dz = L.z - r.az;
+    const c = courseVector(runwayEndById(r.ends[0]).hdgT);
+    const s = dx * c.x + dz * c.z, cross = dx * c.z - dz * c.x;
+    return Math.abs(cross) < 5 && s > 0 && s < r.lengthM;
+  }
 });

@@ -36,7 +36,7 @@ clean view), 1280x720:
 | main (b4bb5f9) | 34.6 ms / 50 ms | 2.29 ms / 4.4 ms | 2.32 ms / 4.5 ms |
 | this change | 41.8 ms / 50 ms | 1.63 ms / 3.9 ms | 1.70 ms / 3.9 ms |
 
-On software GL the dome and the 8,865 runway-light points cost a few ms (stars and runway
+On software GL the dome and the 8,865 runway-light points (13,834 since 0234's centreline colour code and touchdown zone bars, 2026-11-30) cost a few ms (stars and runway
 lights are skipped in clear daylight, the dome draws after the ground on the far plane); on a
 GPU the frame got cheaper, mostly from the clean view folding away the blurred panels.
 
