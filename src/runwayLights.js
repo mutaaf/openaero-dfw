@@ -114,7 +114,9 @@ export function layoutRunwayLights(runways, endById) {
   for (const r of runways) {
     airport = r.airport;
     const [a, b] = r.ends.map(endById);
-    const d = courseVector(a.hdgT);          // from a's end towards b's end
+    // From a's end towards b's along the surveyed line (0234: the published heading can be 0.26° off it,
+    // 13 m at the far end, which put the centreline outside the touchdown zone bars there).
+    const d = { x: (r.bx - r.ax) / r.lengthM, z: (r.bz - r.az) / r.lengthM };
     const left = { x: d.z, z: -d.x };
     const half = r.widthM / 2 + 3;
     const len = r.lengthM;
@@ -151,13 +153,17 @@ export function layoutRunwayLights(runways, endById) {
         add(end.thrX + l.x * o, end.thrZ + l.z * o, LIGHT.threshold, -c.x, -c.z);
         add(end.endX + l.x * o + c.x * 0.6, end.endZ + l.z * o + c.z * 0.6, LIGHT.end, c.x, c.z);
       }
-      // Touchdown zone bars (0234): with the centreline, each end's from 100 ft past its threshold.
+      // Touchdown zone bars (0234): with the centreline, each end's from 100 ft past its threshold, laid
+      // along the centreline's own (surveyed) line from the threshold's point on it, facing the approach.
       if (centreline) {
+        const sg = end === a ? 1 : -1, u = { x: d.x * sg, z: d.z * sg }, ul = { x: u.z, z: -u.x };
+        const t0 = (end.thrX - ax) * d.x + (end.thrZ - az) * d.z;
+        const ox = ax + d.x * t0, oz = az + d.z * t0;
         const last = tdzLastBarFt(len / FT) * FT + 0.01;
         for (let s = 100 * FT; s <= last; s += 100 * FT) {
           for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
             const o = side * (18 + 5 * k) * FT;
-            add(end.thrX + c.x * s + l.x * o, end.thrZ + c.z * s + l.z * o, LIGHT.tdz, -c.x, -c.z);
+            add(ox + u.x * s + ul.x * o, oz + u.z * s + ul.z * o, LIGHT.tdz, -u.x, -u.z);
           }
         }
       }
@@ -212,6 +218,9 @@ void main() {
   // 10 NM: on screen, size stands for intensity, not the lamp (0068). The centreline's red and the
   // touchdown zone's bars (kinds 6, 7: 0234) are in-pavement lamps like the centreline's white.
   size *= clamp(9000.0 / (dist + 3000.0), aKind > 1.5 && aKind < 5.5 ? 1.0 : 0.55, 1.4);
+  // Touchdown zone bars: 100 ft apart down the runway, they stack ~9 deep per pixel on a 1 km final; a
+  // smaller, dimmer sprite keeps the two rows from merging into one white band over the threshold's green.
+  if (aKind > 6.5) { size *= 0.6; on *= 0.6; }
   gl_PointSize = max((1.5 + 1.5 * uNight) * max(1.0, uPx), size * uPx);
   // A lamp outshines the haze a surface fades into (Allard's law: lights carry ~3x the visibility),
   // so the scene's fog dims it only past a 1 SM fog's density: never on a clear or hazy day, by

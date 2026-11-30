@@ -580,11 +580,12 @@ src/nightGround.js  shader patch on the ground's MeshBasicMaterials (terrainLod,
                     moonlit grade after sunset + street lights on the asphalt (world space)
 src/runwayLights.js lazy chunk: edge/centreline/threshold/end lights and ALSF-2/MALSR approach
                     lights with sequenced flashers, one Points draw (layout pure, tested); on at night or under 5 SM
-                    The centreline is colour-coded per direction (0234, AIM 2-1-5 / AC 150/5340-30J 3.3.1.2: white, red/white
+                    (its update). The centreline is colour-coded per direction (0234, AIM 2-1-5 / AC 150/5340-30J 3.3.1.2: white, red/white
                     from 3,000 ft to go starting with red, red from 1,000 ft; a fixture both ends see white is one omni point,
                     else two directional ones) and every centreline runway's ends have touchdown zone bars (LIGHT.tdz, 3+3 white
-                    every 100 ft from 100 ft to 3,000 ft or half the runway under 6,000 ft, inner lights 36 ft apart, facing the approach)
-                    (its update). Re-exports landingLight.js, so the landing light shares its chunk (no boot name)
+                    every 100 ft from 100 ft to 3,000 ft or half the runway under 6,000 ft, inner lights 36 ft apart, facing the approach;
+                    a simplification: every end of a centreline runway gets them, not only the Chart Supplement's TDZL ends; drawn at
+                    0.6 size and intensity so the rows stay apart on final). Re-exports landingLight.js, so the landing light shares its chunk (no boot name)
 src/landingLight.js the landing light (0076, in runwayLights.js's chunk): a grid over the beam's footprint on terrain.js heights
                     (lifted 0.3 m + 0.4% of the distance over the coarser drawn tiles), drawn twice: dst · (1 + k) (the ground's colour)
                     and k · PAVEMENT added (the near-black runway decals); k = gain · cone · cos(incidence) / r², a display gain on the
