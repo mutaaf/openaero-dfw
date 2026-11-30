@@ -1,7 +1,7 @@
 ---
 id: 0234
 title: Runway centreline lights change colour towards the far end, and the touchdown zone gets its light bars
-status: ready
+status: shipped
 priority: P2
 size: S
 lens: authenticity

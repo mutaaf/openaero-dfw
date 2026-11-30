@@ -6,6 +6,13 @@
 // threshold twice a second) on the big airline runways, MALSR (1,400 ft) elsewhere.
 // One Points draw call per airport (culled off screen and beyond range); lights keep a constant on-screen size like the real thing at range,
 // fade in at dusk, and are directional where real fixtures are (thresholds, ends, approach).
+// The centreline is colour-coded towards the far end and the touchdown zone has its bars (0234), per
+// FAA AIM 2-1-5 "In-runway lighting" and AC 150/5340-30J 3.3.1.2 / 3.3.2 / Fig. A-35: seen from the
+// landing threshold the centreline is white until 3,000 ft to go, then alternates red and white
+// (starting with red) to 1,000 ft to go, then is all red; the fixtures are two-way, so a light near one
+// end is red one way and white the other. Touchdown zone: two rows of transverse bars of three
+// unidirectional white lights (5 ft apart, the inner lights 36 ft apart) facing the threshold, every
+// 100 ft from 100 ft past it to 3,000 ft, or half the runway on one under 6,000 ft.
 import * as THREE from 'three';
 import { courseVector } from './airports.js';
 // The aircraft's landing light (0076) rides in this chunk: its own would cost the boot chunk a name.
@@ -69,7 +76,9 @@ export function createTouchdownFeel(sim, root, audio, reducedMotion) {
 }
 
 const FT = 0.3048;
-export const LIGHT = { edge: 0, centre: 1, threshold: 2, end: 3, approach: 4, flasher: 5 };
+export const LIGHT = { edge: 0, centre: 1, threshold: 2, end: 3, approach: 4, flasher: 5, centreRed: 6, tdz: 7 };
+// Approach lights and flashers stand on masts; everything else is set in or beside the pavement.
+const onMast = (kind) => kind === LIGHT.approach || kind === LIGHT.flasher;
 const COLOURS = [
   [1, 0.93, 0.78],  // edge: warm white incandescent
   [0.92, 0.95, 1],  // centreline: white
@@ -77,7 +86,23 @@ const COLOURS = [
   [1, 0.12, 0.08],  // end: red
   [1, 0.95, 0.85],  // approach bars: white
   [0.85, 0.92, 1],  // flashers: blue-white strobes
+  [1, 0.12, 0.08],  // centreline, red (the last 3,000 ft): the end bar's red
+  [0.92, 0.95, 1],  // touchdown zone bars: white
 ];
+
+// The centreline light `toEndM` short of the end a pilot is rolling towards (AC 150/5340-30J 3.3.1.2):
+// white, then from 3,000 ft to go red and white alternately, starting with red, then red from 1,000 ft.
+export function centrelineKind(toEndM) {
+  if (toEndM <= 1000 * FT) return LIGHT.centreRed;
+  if (toEndM > 3000 * FT) return LIGHT.centre;
+  return Math.floor((3000 * FT - toEndM) / (50 * FT) + 1e-6) % 2 === 0 ? LIGHT.centreRed : LIGHT.centre;
+}
+
+// The last touchdown zone bar, ft past the threshold (AC 3.3.2.2): 3,000 ft, or half the runway under
+// 6,000 ft, on the 100 ft grid the bars are laid on.
+export function tdzLastBarFt(lengthFt) {
+  return lengthFt < 6000 ? Math.floor(lengthFt / 2 / 100 + 1e-9) * 100 : 3000;
+}
 
 // Pure: every light as { x, z, kind, dirX, dirZ, phase }. dir is the way the light shines
 // (towards an approaching pilot), 0,0 for omnidirectional. phase orders the flashers (0 at
@@ -100,9 +125,20 @@ export function layoutRunwayLights(runways, endById) {
       const s = (i / nEdge) * len;
       for (const side of [-1, 1]) add(ax + d.x * s + left.x * half * side, az + d.z * s + left.z * half * side, LIGHT.edge);
     }
-    // Centreline on the long (CAT II/III-style) runways: 50 ft spacing.
-    if (len > 2300) {
-      for (let s = 25 * FT; s < len; s += 50 * FT) add(ax + d.x * s, az + d.z * s, LIGHT.centre);
+    // Centreline on the long (CAT II/III-style) runways: 50 ft spacing, colour-coded by the distance to
+    // the end each way (0234). A light both directions see white stays one omnidirectional point; one
+    // in either end's last 3,000 ft is two, each shining back at the pilot rolling towards that end.
+    const centreline = len > 2300;
+    if (centreline) {
+      for (let s = 25 * FT; s < len; s += 50 * FT) {
+        const x = ax + d.x * s, z = az + d.z * s;
+        const towardsB = centrelineKind(len - s), towardsA = centrelineKind(s);
+        if (towardsA === towardsB) add(x, z, towardsA);
+        else {
+          add(x, z, towardsB, -d.x, -d.z);
+          add(x, z, towardsA, d.x, d.z);
+        }
+      }
     }
     for (const end of [a, b]) {
       const c = courseVector(end.hdgT);      // landing direction for this end
@@ -114,6 +150,16 @@ export function layoutRunwayLights(runways, endById) {
         const o = -r.widthM / 2 + (i / n) * r.widthM;
         add(end.thrX + l.x * o, end.thrZ + l.z * o, LIGHT.threshold, -c.x, -c.z);
         add(end.endX + l.x * o + c.x * 0.6, end.endZ + l.z * o + c.z * 0.6, LIGHT.end, c.x, c.z);
+      }
+      // Touchdown zone bars (0234): with the centreline, each end's from 100 ft past its threshold.
+      if (centreline) {
+        const last = tdzLastBarFt(len / FT) * FT + 0.01;
+        for (let s = 100 * FT; s <= last; s += 100 * FT) {
+          for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
+            const o = side * (18 + 5 * k) * FT;
+            add(end.thrX + c.x * s + l.x * o, end.thrZ + c.z * s + l.z * o, LIGHT.tdz, -c.x, -c.z);
+          }
+        }
       }
       // Approach lights, out from the threshold against the landing direction: steady bars,
       // the 1,000 ft crossbar, then the flashers out to 2,400 ft.
@@ -152,7 +198,7 @@ void main() {
   float dist = length(cameraPosition - wp.xyz);
   float on = 0.18 + 0.82 * uNight;
   float size = mix(2.2, 5.0, uNight);
-  if (aKind > 4.5) {
+  if (aKind > 4.5 && aKind < 5.5) {
     // Sequenced flashers: one runs from the outer end to the threshold every 0.5 s.
     float t = fract(uTime * 2.0);
     float pulse = 1.0 - smoothstep(0.0, 0.05, abs(t - aPhase * 0.95));
@@ -163,8 +209,9 @@ void main() {
   // Far edge and centreline lights shrink a little, never below a pixel and a half by day and
   // three at night. Threshold, end and approach lights and flashers (kind > 1.5), the most
   // intense lamps and the approach's transition cue (FAA AIM 2-1-1), keep their size out to
-  // 10 NM: on screen, size stands for intensity, not the lamp (0068).
-  size *= clamp(9000.0 / (dist + 3000.0), aKind > 1.5 ? 1.0 : 0.55, 1.4);
+  // 10 NM: on screen, size stands for intensity, not the lamp (0068). The centreline's red and the
+  // touchdown zone's bars (kinds 6, 7: 0234) are in-pavement lamps like the centreline's white.
+  size *= clamp(9000.0 / (dist + 3000.0), aKind > 1.5 && aKind < 5.5 ? 1.0 : 0.55, 1.4);
   gl_PointSize = max((1.5 + 1.5 * uNight) * max(1.0, uPx), size * uPx);
   // A lamp outshines the haze a surface fades into (Allard's law: lights carry ~3x the visibility),
   // so the scene's fog dims it only past a 1 SM fog's density: never on a clear or hazy day, by
@@ -212,7 +259,7 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     lights.forEach((L, i) => {
       pos[i * 3] = L.x; pos[i * 3 + 2] = L.z;
       // Approach lights stand on masts over the terrain; runway lights sit just proud of it.
-      pos[i * 3 + 1] = heightAt(L.x, L.z) + (L.kind >= LIGHT.approach ? 1.5 : 0.4);
+      pos[i * 3 + 1] = heightAt(L.x, L.z) + (onMast(L.kind) ? 1.5 : 0.4);
       col.set(COLOURS[L.kind], i * 3);
       dir[i * 2] = L.dirX; dir[i * 2 + 1] = L.dirZ;
       kind[i] = L.kind; phase[i] = L.phase;
@@ -236,7 +283,7 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     // Re-seat on the terrain once the elevation grid arrives.
     reseat() {
       for (const { g, pos, kind, n } of fields) {
-        for (let i = 0; i < n; i++) pos[i * 3 + 1] = heightAt(pos[i * 3], pos[i * 3 + 2]) + (kind[i] >= LIGHT.approach ? 1.5 : 0.4);
+        for (let i = 0; i < n; i++) pos[i * 3 + 1] = heightAt(pos[i * 3], pos[i * 3 + 2]) + (onMast(kind[i]) ? 1.5 : 0.4);
         g.attributes.position.needsUpdate = true;
         g.computeBoundingSphere();
       }
