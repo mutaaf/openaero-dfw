@@ -195,6 +195,14 @@ for (const model of ['flightModel', 'jsbsim']) describe(`Cessna 172S vs POH (${m
     within(rocFpm(3048, 72), 315, 0.15);
   });
 
+  // POH Fig. 5-6 (p. 5-17), 2550 lb, flaps up, full throttle, at 6,000 ft: 515 fpm at 0 °C, 450 at 20 °C → ISA
+  // (3.1 °C at 6,000 ft) interpolates to ~505 fpm. The mid-altitude point between the sea-level and 10,000 ft
+  // cards, so the climb curve between them cannot bend away unseen (validator, 2026-12-01). Climb speed 73 KIAS,
+  // between the column's 74 (sea level) and 72 (10,000 ft).
+  it('climbs about 505 fpm at 6,000 ft, ISA, at 73 KIAS (POH Fig. 5-6, ±15%)', () => {
+    within(rocFpm(6000 / 3.28084, 73), 505, 0.15);
+  });
+
   // The POH's Section 1 specifications give a service ceiling of 14,000 ft, the altitude where
   // the climb falls to 100 fpm. flightModel.js climbed ~183 fpm there until 0099 took the
   // engine's friction power out of the δ/√θ lapse (engine.js): ~116 fpm now, JSBSim ~115.
