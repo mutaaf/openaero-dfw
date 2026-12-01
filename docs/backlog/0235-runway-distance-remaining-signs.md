@@ -40,3 +40,11 @@ tests/unit layout card; e2e smoke unchanged; one rollout screenshot day and nigh
 
 ## Out of scope
 Taxiway and hold-short signs, mandatory instruction signs, any speech/callout ("1,000 remaining": a later ticket).
+
+## Scout note (2026-12-01)
+Second search, still no primary read (faa.gov and the AOPA-hosted AC 150/5340-18C PDF are 403 or unreadable binary to
+the fetch tool). A search summary of 18E/18H, NOT verified against the PDF, says: signs go along the side(s) of the
+runway in 1,000 ft steps, white numeral on black; when the length is not a multiple of 1,000 ft the end signs move
+outward by half the excess (6,500 ft: first sign 1,250 ft from each end); one side only → the left as seen from the
+most-used direction; offset by sign size (about 10-20 ft up to 35-60 ft from the edge, a table in chapter 6). Do not
+build from this summary: read the chapter (§2, §6 table, §8) first, then promote.
