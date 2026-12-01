@@ -3809,7 +3809,7 @@ function renderLoop(time) {
   precipFx?.update(dt, camera, sim.windVec, idle);
   if (!gfx.lost) terrainLod.update(dt, camera);
   // 0236: imageryStatus.js (lazy, fetched with the first failed tile) says when the ground has no imagery.
-  if (terrainLod.stats.failed) imagery ? imagery.update?.(dt, idle) : imagery = import('./imageryStatus.js').then((m) => { imagery = m.createImageryStatus(terrainLod.stats, byId('creditsFree').firstElementChild, showToast, () => sim.assist != 'pilot'); }, console.warn);
+  if (terrainLod.stats.failed) imagery ? imagery.update?.(dt, idle) : imagery = import('./imageryStatus.js').then((m) => { imagery = m.createImageryStatus(terrainLod.stats, byId('creditsFree').firstElementChild, showToast, sim); }).catch(console.warn);
   photoreal.update(dt);
   updateDebugOverlay(dt);
   renderer.render(scene, camera);

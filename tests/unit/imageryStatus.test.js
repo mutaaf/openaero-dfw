@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { imageryStep, createImageryStatus, IMAGERY_GRACE_S, imageryToastText, NO_IMAGERY_CREDIT } from '../../src/imageryStatus.js';
+import { imageryStep, createImageryStatus, IMAGERY_GRACE_S, imageryToastText, imageryToastTop, NO_IMAGERY_CREDIT } from '../../src/imageryStatus.js';
+
+const SIM = (o = {}) => ({ assist: 'pilot', onGround: false, raFt: 1200, satelliteEnabled: true, ...o });
 
 // Ticket 0236: the imagery credit must not claim Esri imagery over a ground that has none.
 const s0 = () => ({ down: false, l0: 0, f0: 0 });
@@ -32,9 +34,10 @@ describe('imageryStep (0236)', () => {
 });
 
 describe('createImageryStatus (0236)', () => {
-  const fakeCredit = () => {
+  const fakeCredit = (hidden = false) => {
     const attrs = { href: 'https://www.esri.com/terms' };
     return {
+      parentElement: { classList: { contains: (c) => c === 'hidden' && hidden } },
       textContent: 'Satellite imagery © Esri, Maxar, Earthstar Geographics',
       getAttribute: (k) => attrs[k] ?? null,
       setAttribute: (k, v) => { attrs[k] = v; },
@@ -46,7 +49,7 @@ describe('createImageryStatus (0236)', () => {
     const stats = { loaded: 0, failed: 3 };
     const credit = fakeCredit();
     const toast = vi.fn();
-    const st = createImageryStatus(stats, credit, toast, () => false);
+    const st = createImageryStatus(stats, credit, toast, SIM());
     st.update(1, true); // behind the menu: not flight time
     st.update(4, false);
     expect(credit.textContent).toMatch(/^Satellite imagery ©/);
@@ -66,11 +69,41 @@ describe('createImageryStatus (0236)', () => {
   });
 
   it('speaks plainly on Kid and Learner', () => {
-    expect(imageryToastText(false)).toBe('No satellite imagery on this connection: the terrain is plain. Flying still works.');
+    expect(imageryToastText(false)).toBe('No satellite imagery right now: the terrain is plain. Flying still works.');
     expect(imageryToastText(true)).not.toMatch(/satellite|terrain|connection/i);
     const toast = vi.fn();
-    const st = createImageryStatus({ loaded: 0, failed: 1 }, fakeCredit(), toast, () => true);
+    const st = createImageryStatus({ loaded: 0, failed: 1 }, fakeCredit(), toast, SIM({ assist: 'kid' }));
     st.update(6, false);
     expect(toast.mock.calls[0][0]).toBe(imageryToastText(true));
+    expect(toast.mock.calls[0][1], 'longer to read on Kid').toBe(8000);
+  });
+
+  it('swaps the credit at once but holds the toast through the last 500 ft of a landing', () => {
+    const sim = SIM({ raFt: 300 });
+    const credit = fakeCredit();
+    const toast = vi.fn();
+    const st = createImageryStatus({ loaded: 0, failed: 2 }, credit, toast, sim);
+    st.update(6, false);
+    expect(credit.textContent).toBe(NO_IMAGERY_CREDIT);
+    expect(toast).not.toHaveBeenCalled();
+    sim.onGround = true; sim.raFt = 0;
+    st.update(0.1, false);
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run its clock or toast while photoreal hides the credit or Grid is on', () => {
+    for (const [credit, sim] of [[fakeCredit(true), SIM()], [fakeCredit(), SIM({ satelliteEnabled: false })]]) {
+      const toast = vi.fn();
+      const st = createImageryStatus({ loaded: 0, failed: 9 }, credit, toast, sim);
+      st.update(30, false);
+      expect(credit.textContent).toMatch(/^Satellite imagery ©/);
+      expect(toast).not.toHaveBeenCalled();
+    }
+  });
+
+  it('puts the toast above the horizon band, or below it on a short landscape phone', () => {
+    expect(imageryToastTop(390, 844)).toBe('20%');
+    expect(imageryToastTop(1280, 720)).toBe('20%');
+    expect(imageryToastTop(844, 390)).toBe('66%');
   });
 });

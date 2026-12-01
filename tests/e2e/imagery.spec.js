@@ -32,10 +32,10 @@ test('imagery blocked: the credit says unavailable, one toast, and a loaded tile
   await expect(credit(page)).toHaveText('Satellite imagery unavailable: showing terrain only', { timeout: 20_000 });
   expect(Date.now() - t0, 'not before the first 5 s of flight').toBeGreaterThan(4500);
   expect(await credit(page).getAttribute('href'), 'no link to imagery that is not there').toBe(null);
-  // The elevation credit is a different host: it stays.
+  // The elevation is baked and same-origin: its credit stays.
   await expect(page.locator('#creditsFree')).toContainText('Elevation: USGS 3DEP');
   await expect(page.locator('#toast')).toBeVisible();
-  await expect(page.locator('#toast')).toHaveText('No satellite imagery on this connection: the terrain is plain. Flying still works.');
+  await expect(page.locator('#toast')).toHaveText('No satellite imagery right now: the terrain is plain. Flying still works.');
   // Imagery comes back: the next tile that loads restores the credit.
   blocked = false;
   await expect(credit(page)).toHaveText(/^Satellite imagery © Esri, Maxar, Earthstar Geographics$/, { timeout: 40_000 });
