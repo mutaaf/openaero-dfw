@@ -143,8 +143,9 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, ani
       }, undefined, () => {
         inflight--;
         if (tiles.get(key) === t) {
-          // Offline or no imagery at this zoom: draw it plain rather than leave a hole.
-          t.mesh.material.color.setHex(0x233827).multiply(tint);
+          // Offline or no imagery at this zoom: draw it plain rather than leave a hole, in a
+          // mid olive light enough for the baked hillshade to read as terrain, not a void (0236).
+          t.mesh.material.color.copy(tint).multiply(_plain);
           t.mesh.userData.plain = true;
           t.ready = true;
           t.loading = false;
@@ -251,7 +252,7 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, ani
   return { group, update, redrape, reset, setTint, stats, setVisible: (v) => { group.visible = v; } };
 }
 
-const _plain = new THREE.Color(0x233827);
+const _plain = new THREE.Color(0x6b7350);
 
 function dist2(b, cam) {
   const dx = b.cx - cam.x, dz = b.cz - cam.z;

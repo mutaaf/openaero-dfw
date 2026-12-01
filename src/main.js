@@ -3664,9 +3664,10 @@ byId('touchIls').addEventListener('click', () => {
 
 // Small status toast (gamepad connect/disconnect, etc.)
 let toastTimer = 0;
-function showToast(msg, ms = 3500) {
+function showToast(msg, ms = 3500, top = '45%') {
   const el = byId('toast');
   el.textContent = msg;
+  el.style.top = top; // 0236's imagery toast sits above the horizon band
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add('hidden'), ms);
@@ -3778,6 +3779,7 @@ const resultsCard = byId('resultsCard');
 let lastTime = performance.now();
 // Longest frame the sim catches up on (a hidden tab or a stall beyond this is skipped).
 const MAX_FRAME_S = 0.25;
+let imagery;
 function renderLoop(time) {
   requestAnimationFrame(renderLoop);
   const frameMs = time - lastTime;
@@ -3806,6 +3808,8 @@ function renderLoop(time) {
   updateSkyAndLights(time / 1000);
   precipFx?.update(dt, camera, sim.windVec, idle);
   if (!gfx.lost) terrainLod.update(dt, camera);
+  // 0236: imageryStatus.js (lazy, fetched with the first failed tile) says when the ground has no imagery.
+  if (terrainLod.stats.failed) imagery ? imagery.update?.(dt, idle) : imagery = import('./imageryStatus.js').then((m) => { imagery = m.createImageryStatus(terrainLod.stats, byId('creditsFree').firstElementChild, showToast, () => sim.assist != 'pilot'); }, console.warn);
   photoreal.update(dt);
   updateDebugOverlay(dt);
   renderer.render(scene, camera);

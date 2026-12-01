@@ -1,12 +1,12 @@
 ---
 id: 0236
 title: Say so when the satellite imagery did not load, instead of crediting imagery that is not there
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: authenticity
 created: 2026-12-01
-pr:
+pr: 355
 ---
 
 ## Why

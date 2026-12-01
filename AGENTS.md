@@ -565,7 +565,12 @@ src/tileTree.js     quadtree LOD selection for the streamed imagery (pure, teste
 src/terrainLod.js   streamed Esri imagery draped on terrain.js: per-tile height grids with
                     skirts, hillshade in vertex colours, load queue, LRU cache; reset() drops it
                     when the WebGL context is lost (0034: main.js pauses behind #gfxLost, Resume
-                    after restore, Reload after 5 s)
+                    after restore, Reload after 5 s); a failed tile is drawn plain olive and counted
+                    (stats.failed)
+src/imageryStatus.js  (0236, lazy: fetched with the first failed tile) the imagery verdict: after
+                    5 s of flight, failed > 0 and none loaded (or > 3x loaded) swaps #creditsFree's
+                    Esri credit for "Satellite imagery unavailable: showing terrain only" and toasts
+                    once per page (above the horizon band); the next loaded tile restores it
 src/sun.js          real sun (NOAA solar position) over DFW, Now/Dawn/Noon/Dusk/Night presets
                     (each with its moment, `at`), sky zenith/horizon/glow, haze (= horizon) and
                     light colours by sun elevation; night ambient keeps the imagery moonlit
@@ -1013,6 +1018,8 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-12-01 (0236): 200.97 kB (the imagery status's lazy import and per-frame call behind `stats.failed`, showToast's `top`, +0.10 kB over 0230's 200.87;
+the verdict, credit swap and toast words are imageryStatus.js's lazy chunk). ~30 B of headroom: the next boot feature trims first.
 2026-11-29 (0230): 200.87 kB (the ghost's lazy import and its four calls (update, drawHud, reset, the snapshot) and savePrefs keeping the
 stored ghost and the gate chunk's retry (the wind box now waits for it), paid for by the HUD wind box's drawing moving into the lazy gateVerdict.js (drawWindBox; main.js keeps windBoxRect for the
 altitude tab's words), −0.08 kB net from 0232's 200.95; the ghost is ghost.js's 3.2 kB lazy chunk).
