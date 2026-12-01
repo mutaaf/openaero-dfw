@@ -67,3 +67,7 @@ differential braking, neither of which the game has.
 2. Then the F-16: steerDeg 32 (cited) with NWS engaged only below taxi speed (a number still needs a source; the
    AFMAN 11-2F-16 v3 is the likely one, 403 here), and the Kid/Learner hold on the rudder (and, if modelled,
    per-main differential braking) above it.
+
+## Scout note (2026-12-01)
+Re-scoped as the Builder's route step 1: that step is now its own ready ticket, 0236 (tyre side force at each axle).
+Keep this ticket `proposed` until 0236 ships, then re-measure the two KNOWN GAP (0158) cards before building step 2.
