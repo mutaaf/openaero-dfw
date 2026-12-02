@@ -1,12 +1,12 @@
 ---
 id: 0240
 title: On a phone's first visit the recommended first flight is fully visible on the start screen, not pushed below Today's flight
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: player-feel
 created: 2026-12-02
-pr:
+pr: 361
 ---
 
 ## Why
