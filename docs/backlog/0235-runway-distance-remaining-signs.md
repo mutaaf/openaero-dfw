@@ -1,7 +1,7 @@
 ---
 id: 0235
 title: Runway distance-remaining signs beside the runway, readable on the rollout
-status: proposed
+status: ready
 priority: P2
 size: M
 lens: authenticity
