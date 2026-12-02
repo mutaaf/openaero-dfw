@@ -3979,7 +3979,7 @@ function buildMissionPicker() {
     const section = document.createElement('section');
     section.className = 'flex flex-col gap-1.5';
     const head = document.createElement('h2');
-    head.className = 'text-[11px] font-bold text-slate-400 uppercase tracking-wider font-mono';
+    head.className = 'pick-head'; // styles.css (a class there costs no boot JS)
     head.textContent = PICKER_TITLES[g.id] || (AIRPORT_NAMES[g.id] ? `${g.id} · ${AIRPORT_NAMES[g.id]}` : g.id);
     const grid = document.createElement('div');
     grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-2';

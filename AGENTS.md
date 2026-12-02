@@ -198,6 +198,13 @@ src/daily.js        Today's flight (0237, pure, in the results chunk): dailyKey 
                     still so at the card, landed on its runway). src/dailyRow.js (same chunk, mounted by boot's results fetch)
                     fills #btnDaily (its space held from first paint) and the ★ Today chip by Fly, and flies it by clicking the
                     mission card, When? (lent: the next mission picked by hand gives the player's back) and Fly.
+                    First visit on a phone (0240): index.html's inline first-paint script sets the root class `fresh` when no best is
+                    stored and no flight remembered (bestGrades' test, or openaero_prefs_v1's mission: Fly writes it, a crash too);
+                    dailyRow.js returning() is the same test and drops it as the start screen reopens after a flight;
+                    tests/unit/freshClass.test.js holds them together. styles.css, touch-only portrait < 500 px: How to fly + the
+                    guide share a row, #btnDaily is one line (title, the mission's name shortened, the time of day whole, ›); under
+                    700 px tall the tagline, sky line, density altitude and runway facts wait too, so the recommended card is on the
+                    first screen (e2e firstScreen.mobile.spec.js)
 src/bestTrack.js    the best landing's track (0229, in the results chunk; the ghost's data, 0230): results.js saveBestLanding on a
                     new personal best (landing.js recordBest returns its key) packs the replay buffer's last 30 s up to the
                     touchdown (packTrack: the touchdown sample and a second apart back from it, interpolated; runway metres
@@ -1036,6 +1043,10 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-12-02 (0240): 200.97 kB (no boot JS for the feature: the first-visit class is a ~500 B inline script in index.html, set before
+the first paint, and the lazy dailyRow.js's returning(); a `bestGrades` import from the lazy chunk cost the entry +0.01 kB, so it is
+written out there. At 200.99 the entry tipped over the limit on hash names alone (a CSS edit changed the asset names it lists, ±0.01),
+so the mission picker's heading class string became styles.css `.pick-head`, −0.03 kB, computed style identical). ~30 B of headroom.
 2026-12-02 (0237): 200.99 kB (Today's flight: boot's results-chunk fetch also mounts the start screen's row, +10 B; the row,
 the date pick and the grade's record are the results chunk's (dailyRow.js, daily.js), driving the start screen's own buttons).
 2026-12-02 (0238): 200.98 kB (the battery saver's lazy import and the render loop's `saver?.skip()`, +~70 B, and savePrefs keeping
