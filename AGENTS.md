@@ -129,8 +129,8 @@ adding aircraft or modes. Never claim something is "live" or "real" unless it is
    to the default keys); the touch hand `openaero_hand_v1 = { v: 1, left, at }` (`src/handPrefs.js`, 0221;
    anything but `left: true` is right-handed); the best landing's final approach
    `openaero_besttrack_v1 = { v: 1, tracks: { <missionKey>: { v: 1, dt, pts, at, end } } }` (`src/bestTrack.js`, 0229; `end` the runway end's id, 0230, absent on older records:
-   written only on a new personal best, the same keys as `openaero_best`, at most 40). Today's flight (0237) keeps one record, the best grade for one Dallas date,
-   `openaero_daily_v1 = { v: 1, key, grade, at }` (`src/daily.js`; `key` the date `YYYY-MM-DD`; another date's record is replaced). Kid and Learner keep
+   written only on a new personal best, the same keys as `openaero_best`, at most 40). Today's flight (0237) keeps one record, the best grade at each assist level for one Dallas date,
+   `openaero_daily_v1 = { v: 1, key, grades: { <level>: grade }, at }` (`src/daily.js`; `key` the date `YYYY-MM-DD`; another date's record is replaced). Kid and Learner keep
    their personal bests under `<missionKey>@kid` / `@learner` in `openaero_best`; Pilot keeps
    the plain mission key.
 7. **Accessibility floor.** Respect `prefers-reduced-motion` for screen shake/flashes;
@@ -193,9 +193,11 @@ src/results.js      the results card (lazy chunk, prefetched after boot, retried
                     runway, on a lesson with its own track plot, and on the non-landing cards (drillCard, the go-around)
 src/daily.js        Today's flight (0237, pure, in the results chunk): dailyKey = the Dallas date (America/Chicago);
                     dailyPick = DAILY_POOL's slot for that day in a per-cycle FNV-1a-seeded shuffle (every final once per
-                    cycle, never the day before's), the time of day FNV-1a of the date; openaero_daily_v1 keeps the day's
-                    best grade (results.js dailyGraded: today's mission at today's When? only). src/dailyRow.js (same chunk,
-                    mounted by boot's results fetch) fills #btnDaily and flies it by clicking the mission card, When? and Fly.
+                    cycle, never the day before's, one mission per runway end), the time of day FNV-1a of the date; openaero_daily_v1 keeps the day's
+                    best grade per assist level (results.js dailyGraded: only what Fly started as today's mission at today's When?,
+                    still so at the card, landed on its runway). src/dailyRow.js (same chunk, mounted by boot's results fetch)
+                    fills #btnDaily (its space held from first paint) and the ★ Today chip by Fly, and flies it by clicking the
+                    mission card, When? (lent: the next mission picked by hand gives the player's back) and Fly.
 src/bestTrack.js    the best landing's track (0229, in the results chunk; the ghost's data, 0230): results.js saveBestLanding on a
                     new personal best (landing.js recordBest returns its key) packs the replay buffer's last 30 s up to the
                     touchdown (packTrack: the touchdown sample and a second apart back from it, interpolated; runway metres
