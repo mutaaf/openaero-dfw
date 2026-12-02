@@ -15,10 +15,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="OpenAero" />
   <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin />
-  <!-- No personal best stored (a first visit, 0240): the root class `fresh` lets a phone held upright fold the start
-       screen so the recommended first flight shows above Fly (styles.css). Set here, before the first paint, so nothing
-       moves later; the same test as landing.js bestGrades (src/dailyRow.js drops it once a landing stores a best). -->
-  <script>(function () { var f = true; try { var b = JSON.parse(localStorage.getItem('openaero_best')); if (b && b.v === 1 && b.missions && typeof b.missions === 'object') for (var k in b.missions) if (b.missions[k] && typeof b.missions[k].grade === 'string') f = false; } catch (e) { /* storage unavailable or junk: a first visit */ } if (f) document.documentElement.classList.add('fresh'); })();</script>
+  <!-- A first visit (0240): no personal best stored and no flight remembered (openaero_prefs_v1's mission, written by Fly, the
+       same record that makes a returning player's button Continue). The root class `fresh` lets a phone held upright fold
+       the start screen so the recommended first flight shows above Fly (styles.css). Set here, before the first paint, so
+       nothing moves later; src/dailyRow.js returning() is the same test and drops it as the start screen reopens after a flight. -->
+  <script>(function () { var f = true; function read(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; /* storage unavailable or junk */ } } var b = read('openaero_best'), p = read('openaero_prefs_v1'); if (b && b.v === 1 && b.missions && typeof b.missions === 'object') for (var k in b.missions) if (b.missions[k] && typeof b.missions[k].grade === 'string') f = false; if (p && p.v === 1 && typeof p.mission === 'string' && p.mission) f = false; if (f) document.documentElement.classList.add('fresh'); })();</script>
 </head>
 <body class="relative w-full h-full overflow-hidden">
 

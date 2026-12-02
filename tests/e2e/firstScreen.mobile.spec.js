@@ -73,8 +73,11 @@ test('first visit at 360x640: the recommended card\'s title and first line are o
   await expect(page.locator('#assistPicker .btnAssist[data-assist="kid"]')).toContainText('Hard to crash');
 });
 
-test('a returning player (a stored best) keeps the full start screen (0240)', async ({ page }) => {
-  await page.addInitScript((b) => localStorage.setItem('openaero_best', b), BEST);
+for (const [who, key, value] of [
+  ['a stored best', 'openaero_best', BEST],
+  ['one flight flown, no best (a crash stores none)', 'openaero_prefs_v1', JSON.stringify({ v: 1, sound: true, camera: 0, mission: 'kdfw_35c_final', at: 1 })],
+]) test(`a returning player (${who}) keeps the full start screen (0240)`, async ({ page }) => {
+  await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [key, value]);
   await open(page);
   await expect(page.locator('#btnDaily')).not.toHaveClass(/invisible/);
   await expect(page.locator('html')).not.toHaveClass(/\bfresh\b/);

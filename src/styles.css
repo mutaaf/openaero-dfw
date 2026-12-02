@@ -138,11 +138,12 @@ input[type=range] { accent-color: #38bdf8; }
 /* The How to fly tip names the chip only where the chip is (touch-only screens). */
 .hand-tip { display: none; }
 @media (hover: none) and (pointer: coarse) { .hand-tip { display: inline; } }
-/* A first visit (no personal best stored; index.html's first-paint script sets the root class `fresh`, 0240) on a phone held upright:
+/* A first visit (no personal best and no flight remembered; index.html's first-paint script sets the root class `fresh`, 0240)
+   on a phone held upright:
    the recommended first flight must be on the first screen, above the Fly bar. How to fly and the player guide
-   share one row, and Today's flight is one line (its title and mission; still one tap to fly it). Set at boot,
-   with the mission list itself, so nothing moves under a finger later; the row keeps that height when its
-   chunk fills it. Desktop, tablets and returning players keep the full layout. */
+   share one row, and Today's flight is one line (its title, mission and time; still one tap to fly it). Set
+   before the first paint, so nothing moves under a finger later; the row keeps that height when its chunk fills
+   it. After the first flight the start screen opens unfolded (src/dailyRow.js). Desktop, tablets and returning players keep the full layout. */
 @media (hover: none) and (pointer: coarse) and (orientation: portrait) and (max-width: 499.98px) {
   .fresh .how-row { flex-direction: row; align-items: flex-start; }
   .fresh .how-row > .how-to { flex: 1 1 auto; min-width: 0; }
@@ -163,7 +164,7 @@ input[type=range] { accent-color: #38bdf8; }
 }
 /* ...and on a short one (an iPhone SE's 667 px, a 640 px Android), where Who's flying? and When? alone fill most of
    the screen: the tagline, the sky line and the mission's density altitude and runway facts wait for a taller
-   screen or the first landing, and the steps sit closer. The assist levels keep their words: they are what a kid
+   screen or the first flight, and the steps sit closer. The assist levels keep their words: they are what a kid
    chooses by. */
 @media (hover: none) and (pointer: coarse) and (orientation: portrait) and (max-width: 499.98px) and (max-height: 699.98px) {
   .fresh .modal-tagline, .fresh #txtSkyNow, .fresh #txtDensityAlt, .fresh #txtRunwayFacts { display: none !important; }
