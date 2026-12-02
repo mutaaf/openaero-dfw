@@ -37,6 +37,11 @@ test('first visit at 390x844: the whole recommended card is above the Fly bar, a
   expect(daily.x + daily.width).toBeLessThanOrEqual(390);
   await expect(page.locator('#btnDaily .daily-blurb')).toBeHidden();
   await expect(page.locator('#txtDailyMission')).toBeVisible();
+  // Only the mission's name shortens: the time of day (a dusk flight is not the daytime recommendation) is whole.
+  const when = await page.locator('#txtDailyTime').evaluate((e) => ({ r: e.getBoundingClientRect().right, cut: e.scrollWidth > e.clientWidth, text: e.textContent }));
+  expect(when.text).toMatch(/^(by day|at dusk|at night)$/);
+  expect(when.cut).toBe(false);
+  expect(when.r).toBeLessThanOrEqual(daily.x + daily.width - 12);
   // How to fly and the guide share a row; both still there, the guide a 44 px target; no sideways scroll.
   const how = await page.locator('.how-to').boundingBox();
   const guide = await page.locator('#lnkGuide').boundingBox();

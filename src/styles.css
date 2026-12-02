@@ -138,7 +138,7 @@ input[type=range] { accent-color: #38bdf8; }
 /* The How to fly tip names the chip only where the chip is (touch-only screens). */
 .hand-tip { display: none; }
 @media (hover: none) and (pointer: coarse) { .hand-tip { display: inline; } }
-/* A first visit (no personal best stored; main.js boot sets the root class `fresh`, 0240) on a phone held upright:
+/* A first visit (no personal best stored; index.html's first-paint script sets the root class `fresh`, 0240) on a phone held upright:
    the recommended first flight must be on the first screen, above the Fly bar. How to fly and the player guide
    share one row, and Today's flight is one line (its title and mission; still one tap to fly it). Set at boot,
    with the mission list itself, so nothing moves under a finger later; the row keeps that height when its
@@ -151,7 +151,14 @@ input[type=range] { accent-color: #38bdf8; }
   .fresh .how-row .guide-more { display: none; }
   .fresh #btnDaily { flex-direction: row; align-items: center; gap: 0.5rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
   .fresh #btnDaily .daily-head { flex-shrink: 0; }
-  .fresh #btnDaily .daily-what { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Only the mission's name shortens: the time of day (a dusk or night flight is not the daytime recommendation) and
+     the › that says a tap flies it always show. */
+  .fresh #btnDaily .daily-what { flex: 1 1 0; width: 0; min-width: 0; display: flex; white-space: nowrap; }
+  .fresh #btnDaily #txtDailyMission { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .fresh #btnDaily .daily-sep { display: none; }
+  .fresh #btnDaily #txtDailyTime { flex-shrink: 0; }
+  .fresh #btnDaily #txtDailyTime::before { content: '·'; margin: 0 0.35em; color: rgb(148 163 184); }
+  .fresh #btnDaily .daily-what::after { content: '›'; flex-shrink: 0; margin-left: 0.4em; font-weight: 700; color: rgb(240 171 252); }
   .fresh #btnDaily .daily-blurb { display: none; }
 }
 /* ...and on a short one (an iPhone SE's 667 px, a 640 px Android), where Who's flying? and When? alone fill most of
