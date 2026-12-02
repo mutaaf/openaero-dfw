@@ -13,6 +13,18 @@ import { dailyKey, dailyPick, loadDaily, dailyFlight } from './daily.js';
 let flown = null;
 export const flownDaily = () => flown;
 
+// Is any personal best stored? The same test as landing.js bestGrades (a v1 record holding a mission with a string
+// grade) and as index.html's first-paint script that sets the root class `fresh` (0240); written out here, not imported,
+// because a new landing.js export used from this lazy chunk costs the boot chunk bytes. tests/unit/freshClass.test.js
+// holds all three to the same answers.
+export function anyBest(storage) {
+  try {
+    const b = JSON.parse(storage.getItem('openaero_best'));
+    if (!b || b.v !== 1 || !b.missions || typeof b.missions !== 'object') return false;
+    return Object.values(b.missions).some((m) => typeof m?.grade === 'string');
+  } catch { return false; }
+}
+
 const WHEN = { Noon: 'by day', Dusk: 'at dusk', Night: 'at night' };
 
 export function mountDaily(doc = document, store = () => window.localStorage) {
@@ -27,6 +39,9 @@ export function mountDaily(doc = document, store = () => window.localStorage) {
   const card = () => pick && doc.querySelector(`#missionList .btnMission[data-scenario="${pick.key}"]`);
   // Re-read whenever the start screen opens: a landing may have graded it, or midnight in Dallas passed.
   const refresh = () => {
+    // A first visit's folded start screen (0240, index.html sets `fresh`) unfolds once a landing has stored a best:
+    // here, as the start screen opens, never under a finger. The same test as index.html's, so mounting changes nothing.
+    try { if (anyBest(store())) doc.documentElement.classList.remove('fresh'); } catch { /* storage unavailable: as it was */ }
     pick = dailyPick(dailyKey(new Date()), MISSIONS);
     const ok = !!card();
     btn.classList.remove('invisible');

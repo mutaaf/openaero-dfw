@@ -15,6 +15,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="OpenAero" />
   <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin />
+  <!-- No personal best stored (a first visit, 0240): the root class `fresh` lets a phone held upright fold the start
+       screen so the recommended first flight shows above Fly (styles.css). Set here, before the first paint, so nothing
+       moves later; the same test as landing.js bestGrades (src/dailyRow.js drops it once a landing stores a best). -->
+  <script>(function () { var f = true; try { var b = JSON.parse(localStorage.getItem('openaero_best')); if (b && b.v === 1 && b.missions && typeof b.missions === 'object') for (var k in b.missions) if (b.missions[k] && typeof b.missions[k].grade === 'string') f = false; } catch (e) { /* storage unavailable or junk: a first visit */ } if (f) document.documentElement.classList.add('fresh'); })();</script>
 </head>
 <body class="relative w-full h-full overflow-hidden">
 
@@ -109,7 +113,7 @@
           <span class="brand-mark" aria-hidden="true"></span>
           <div>
             <h1 id="txtModalTitle" class="text-base sm:text-lg font-black tracking-tight text-white">OpenAero <span class="text-sky-300">DFW</span></h1>
-            <p class="text-[11px] text-slate-300">Fly the real Dallas–Fort Worth: its runways, today's weather, tonight's sky.</p>
+            <p class="modal-tagline text-[11px] text-slate-300">Fly the real Dallas–Fort Worth: its runways, today's weather, tonight's sky.</p>
           </div>
         </div>
         <button id="btnCloseModal" aria-label="Close (Esc)" class="hud-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white">✕ CLOSE</button>
@@ -151,6 +155,9 @@
         <p id="txtSkyNow" class="text-[11px] text-slate-300 min-h-[1rem]"></p>
       </div>
 
+      <!-- How to fly + the player guide. A first visit on a phone held upright (0240, the root class `fresh`, styles.css)
+           folds them into one row, so the recommended first flight is on the first screen -->
+      <div class="how-row flex flex-col gap-2">
       <details class="how-to rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-[11px] text-slate-300">
         <summary class="cursor-pointer font-bold text-sky-300 min-h-[28px] flex items-center">How to fly</summary>
         <div class="lg:hidden pt-1 leading-relaxed">
@@ -172,17 +179,19 @@
         </div>
       </details>
       <!-- The player guide (public/guide/index.html): plain text, every control and how landings are graded -->
-      <a id="lnkGuide" href="guide/" class="-mt-2 self-start inline-flex items-center min-h-[44px] px-1 text-[11px] font-bold text-sky-300 underline underline-offset-2 hover:text-white">Player guide: controls, grades and tips</a>
+      <a id="lnkGuide" href="guide/" class="self-start inline-flex items-center min-h-[44px] px-1 text-[11px] font-bold text-sky-300 underline underline-offset-2 hover:text-white">Player guide<span class="guide-more">: controls, grades and tips</span></a>
+      </div>
       </div>
 
       <!-- Mission picker (ticket 0029): generated from src/missions.js by buildMissionPicker() -->
       <div class="flex flex-col gap-1.5">
       <!-- Today's flight (0237, src/daily.js): one mission and time of day per Dallas date, the same for everyone; src/dailyRow.js
-           fills and shows it. Its space is held (invisible) from the first paint, so the late chunk never moves the list under a finger -->
+           fills and shows it. Its space is held (invisible) from the first paint, so the late chunk never moves the list under a finger.
+           A first visit on a phone held upright (0240, `fresh`) gets it as one line (title and mission), set at boot with the list -->
       <button id="btnDaily" class="invisible flex hud-btn p-3 min-h-[44px] rounded-xl text-left flex-col gap-1 text-xs mb-1" style="border-color: rgba(232, 121, 249, 0.6)">
-        <span class="flex items-center justify-between gap-2 font-bold"><span class="text-fuchsia-300">★ Today's flight</span><span id="txtDailyDone"></span></span>
-        <span class="text-[11px] text-slate-100"><span id="txtDailyMission">KDFW RWY 35C (4 NM ILS Final)</span>, <span id="txtDailyTime">by day</span></span>
-        <span class="text-[10px] text-slate-300">The same runway and time of day for everyone today (your airplane and help level, the live weather), a new one at midnight in Dallas. Tap to fly it.</span>
+        <span class="daily-head flex items-center justify-between gap-2 font-bold"><span class="text-fuchsia-300 whitespace-nowrap">★ Today's flight</span><span id="txtDailyDone"></span></span>
+        <span class="daily-what text-[11px] text-slate-100"><span id="txtDailyMission">KDFW RWY 35C (4 NM ILS Final)</span>, <span id="txtDailyTime">by day</span></span>
+        <span class="daily-blurb text-[10px] text-slate-300">The same runway and time of day for everyone today (your airplane and help level, the live weather), a new one at midnight in Dallas. Tap to fly it.</span>
       </button>
       <div class="step-title"><span class="step-n">3</span>Where to?</div>
       <!-- Density altitude from the mission field's METAR (ticket 0111, atmosphere.js) -->
