@@ -5,6 +5,9 @@ import { GRADE_COLOURS } from './landing.js';
 import { landingTip } from './landingTip.js';
 import { drawStrip, touchdownLabel } from './touchdownStrip.js';
 import { saveBestLanding } from './bestTrack.js';
+import { dailyGraded } from './daily.js';
+// The start screen's Today's flight row (0237) rides in this chunk: main.js fetches it at boot anyway.
+export { mountDaily } from './dailyRow.js';
 import { trackPlotSvg, trackLabel, trackLegend, LEGEND_PX, profilePoints, profileSvg, profileSummary, profileLegend } from './trackPlot.js';
 
 const byId = (id) => document.getElementById(id);
@@ -35,6 +38,10 @@ export function showResults(sim, result, best, end, gate, replayBuf = null) {
   else bestEl.textContent = best.best ? `Personal best: ${best.best.grade} · ${best.best.score}` : '';
   // Kid and Learner bests are their own (assists.js): say which level this grade is for.
   if (bestEl.textContent && sim.assist !== 'pilot') bestEl.textContent = `${sim.assist === 'kid' ? 'Kid' : 'Learner'} level · ${bestEl.textContent}`;
+  // Today's flight (0237, daily.js): today's mission at today's time of day keeps its best grade for the Dallas date.
+  let daily = null;
+  try { daily = dailyGraded(window.localStorage, sim, result); } catch { /* storage unavailable */ }
+  if (daily) bestEl.textContent = [bestEl.textContent, `Today's flight: ${daily}`].filter(Boolean).join(' · ');
   // Not scored: the stabilized-gate verdict (null when the mission started below the gate).
   const gateEl = byId('txtStabilized');
   gateEl.classList.toggle('hidden', !gate && !result.note);

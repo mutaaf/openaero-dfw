@@ -4076,7 +4076,7 @@ function boot() {
     refreshWeather(); // clouds
     applySun();       // sky, stars, Moon and the caption
   }).catch((err) => console.warn('Sky unavailable, plain haze instead:', err.message));
-  loadResults().catch(() => {}); // retried at the card
+  loadResults().then((m) => m.mountDaily(), () => {}); // retried at the card; with it the start screen's Today's flight (0237)
   const gv = () => import('./gateVerdict.js').then((m) => (gateVerdict = m), () => setTimeout(gv, 5000)); // the gate's verdict (0137), the wind box (0230): retried
   gv();
   import('./ghost.js').then((m) => (ghost = m.createGhost(scene, sim, tiltLive)), console.warn); // the best landing's ghost (0230)

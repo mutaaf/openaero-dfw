@@ -178,6 +178,12 @@
       <!-- Mission picker (ticket 0029): generated from src/missions.js by buildMissionPicker() -->
       <div class="flex flex-col gap-1.5">
       <div class="step-title"><span class="step-n">3</span>Where to?</div>
+      <!-- Today's flight (0237, src/daily.js): one mission and time of day per Dallas date, the same for everyone; src/dailyRow.js fills and unhides it -->
+      <button id="btnDaily" class="hidden hud-btn p-3 min-h-[44px] rounded-xl text-left flex-col gap-1 text-xs border-fuchsia-400/60">
+        <span class="flex items-center justify-between gap-2 font-bold"><span class="text-fuchsia-300">📅 Today's flight</span><span id="txtDailyDone"></span></span>
+        <span class="text-[11px] text-slate-100"><span id="txtDailyMission"></span>, <span id="txtDailyTime"></span></span>
+        <span class="text-[10px] text-slate-300">The same flight for everyone today, a new one at midnight in Dallas. Tap to fly it.</span>
+      </button>
       <!-- Density altitude from the mission field's METAR (ticket 0111, atmosphere.js) -->
       <p id="txtDensityAlt" class="text-[11px] text-slate-300 min-h-[1rem]"><span id="txtDaValue"></span> <span id="txtThinAir" class="hidden text-amber-300"></span></p>
       <!-- The mission runway's chart facts (ticket 0114, airports.js runwayFactsText) -->

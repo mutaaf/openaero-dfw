@@ -129,7 +129,8 @@ adding aircraft or modes. Never claim something is "live" or "real" unless it is
    to the default keys); the touch hand `openaero_hand_v1 = { v: 1, left, at }` (`src/handPrefs.js`, 0221;
    anything but `left: true` is right-handed); the best landing's final approach
    `openaero_besttrack_v1 = { v: 1, tracks: { <missionKey>: { v: 1, dt, pts, at, end } } }` (`src/bestTrack.js`, 0229; `end` the runway end's id, 0230, absent on older records:
-   written only on a new personal best, the same keys as `openaero_best`, at most 40). Kid and Learner keep
+   written only on a new personal best, the same keys as `openaero_best`, at most 40). Today's flight (0237) keeps one record, the best grade for one Dallas date,
+   `openaero_daily_v1 = { v: 1, key, grade, at }` (`src/daily.js`; `key` the date `YYYY-MM-DD`; another date's record is replaced). Kid and Learner keep
    their personal bests under `<missionKey>@kid` / `@learner` in `openaero_best`; Pilot keeps
    the plain mission key.
 7. **Accessibility floor.** Respect `prefers-reduced-motion` for screen shake/flashes;
@@ -190,6 +191,11 @@ src/results.js      the results card (lazy chunk, prefetched after boot, retried
                     are named in the aria-label (three, then counted) with the height off the path at the threshold. Hidden under 5 s of
                     final (PROFILE_MIN_S), for a track starting under 300 m before the threshold (a land-ahead after takeoff), off the
                     runway, on a lesson with its own track plot, and on the non-landing cards (drillCard, the go-around)
+src/daily.js        Today's flight (0237, pure, in the results chunk): dailyKey = the Dallas date (America/Chicago);
+                    dailyPick = DAILY_POOL's slot for that day in a per-cycle FNV-1a-seeded shuffle (every final once per
+                    cycle, never the day before's), the time of day FNV-1a of the date; openaero_daily_v1 keeps the day's
+                    best grade (results.js dailyGraded: today's mission at today's When? only). src/dailyRow.js (same chunk,
+                    mounted by boot's results fetch) fills #btnDaily and flies it by clicking the mission card, When? and Fly.
 src/bestTrack.js    the best landing's track (0229, in the results chunk; the ghost's data, 0230): results.js saveBestLanding on a
                     new personal best (landing.js recordBest returns its key) packs the replay buffer's last 30 s up to the
                     touchdown (packTrack: the touchdown sample and a second apart back from it, interpolated; runway metres
@@ -1028,6 +1034,8 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-12-02 (0237): 200.99 kB (Today's flight: boot's results-chunk fetch also mounts the start screen's row, +10 B; the row,
+the date pick and the grade's record are the results chunk's (dailyRow.js, daily.js), driving the start screen's own buttons).
 2026-12-02 (0238): 200.98 kB (the battery saver's lazy import and the render loop's `saver?.skip()`, +~70 B, and savePrefs keeping
 the stored record's other fields instead of the ghost's alone, −10 B, paid for by the snapshot's eight drill copies and three runway-lesson
 copies each becoming one Object.fromEntries loop over their names (the snapshot works without ?debug: it cannot move to debugScreen.js);
