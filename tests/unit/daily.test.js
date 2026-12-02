@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DAILY_KEY, DAILY_POOL, DAILY_TIMES, dailyKey, dailyPick, fnv1a, loadDaily, recordDaily, dailyGraded } from '../../src/daily.js';
+import { DAILY_KEY, DAILY_POOL, DAILY_TIMES, dailyKey, dailyPick, fnv1a, loadDaily, recordDaily, dailyGraded, dailyFlight } from '../../src/daily.js';
 import { MISSIONS } from '../../src/missions.js';
 import { TIME_MODES } from '../../src/sun.js';
 
@@ -83,38 +83,74 @@ describe("today's flight: the pick (0237)", () => {
 });
 
 describe("today's flight: the record (0237)", () => {
-  it('keeps the best grade for the date, one record, and a new date replaces it', () => {
+  it('keeps the best grade for the date at each assist level, one record, and a new date replaces it', () => {
     const s = mem();
-    expect(loadDaily(s, '2026-12-02')).toBeNull();
-    expect(recordDaily(s, '2026-12-02', 'C', 1)).toBe('C');
-    expect(recordDaily(s, '2026-12-02', 'A', 2)).toBe('A');
-    expect(recordDaily(s, '2026-12-02', 'B', 3)).toBe('A'); // a worse one later keeps the best
-    expect(JSON.parse(s.getItem(DAILY_KEY))).toEqual({ v: 1, key: '2026-12-02', grade: 'A', at: 2 });
-    expect(loadDaily(s, '2026-12-02')).toBe('A');
-    expect(loadDaily(s, '2026-12-03')).toBeNull(); // the next day shows no done mark
-    expect(recordDaily(s, '2026-12-03', 'D', 4)).toBe('D');
-    expect(JSON.parse(s.getItem(DAILY_KEY))).toEqual({ v: 1, key: '2026-12-03', grade: 'D', at: 4 });
+    expect(loadDaily(s, '2026-12-02', 'pilot')).toBeNull();
+    expect(recordDaily(s, '2026-12-02', 'pilot', 'C', 1)).toBe('C');
+    expect(recordDaily(s, '2026-12-02', 'pilot', 'A', 2)).toBe('A');
+    expect(recordDaily(s, '2026-12-02', 'pilot', 'B', 3)).toBe('A'); // a worse one later keeps the best
+    // A Kid's hands-off grade is its own (like openaero_best's @kid), and doesn't touch the Pilot's.
+    expect(loadDaily(s, '2026-12-02', 'kid')).toBeNull();
+    expect(recordDaily(s, '2026-12-02', 'kid', 'S', 4)).toBe('S');
+    expect(JSON.parse(s.getItem(DAILY_KEY))).toEqual({ v: 1, key: '2026-12-02', grades: { pilot: 'A', kid: 'S' }, at: 4 });
+    expect(loadDaily(s, '2026-12-02', 'pilot')).toBe('A');
+    expect(loadDaily(s, '2026-12-02', 'learner')).toBeNull();
+    expect(loadDaily(s, '2026-12-03', 'pilot')).toBeNull(); // the next day shows no done mark
+    expect(recordDaily(s, '2026-12-03', 'learner', 'D', 5)).toBe('D');
+    expect(JSON.parse(s.getItem(DAILY_KEY))).toEqual({ v: 1, key: '2026-12-03', grades: { learner: 'D' }, at: 5 });
   });
   it('a crash records nothing, junk reads as none, and storage that throws is tolerated', () => {
     const s = mem();
-    expect(recordDaily(s, '2026-12-02', 'CRASH', 1)).toBeNull();
+    expect(recordDaily(s, '2026-12-02', 'pilot', 'CRASH', 1)).toBeNull();
     expect(s.getItem(DAILY_KEY)).toBeNull();
-    expect(loadDaily(mem({ [DAILY_KEY]: '{oops' }), '2026-12-02')).toBeNull();
-    expect(loadDaily(mem({ [DAILY_KEY]: JSON.stringify({ v: 2, key: '2026-12-02', grade: 'S' }) }), '2026-12-02')).toBeNull();
-    expect(loadDaily(mem({ [DAILY_KEY]: JSON.stringify({ v: 1, key: '2026-12-02', grade: 'X' }) }), '2026-12-02')).toBeNull();
-    expect(loadDaily(throwing, '2026-12-02')).toBeNull();
-    expect(recordDaily(throwing, '2026-12-02', 'S', 1)).toBe('S');
+    expect(loadDaily(mem({ [DAILY_KEY]: '{oops' }), '2026-12-02', 'pilot')).toBeNull();
+    expect(loadDaily(mem({ [DAILY_KEY]: JSON.stringify({ v: 2, key: '2026-12-02', grades: { pilot: 'S' } }) }), '2026-12-02', 'pilot')).toBeNull();
+    expect(loadDaily(mem({ [DAILY_KEY]: JSON.stringify({ v: 1, key: '2026-12-02', grades: { pilot: 'X' } }) }), '2026-12-02', 'pilot')).toBeNull();
+    expect(loadDaily(mem({ [DAILY_KEY]: JSON.stringify({ v: 1, key: '2026-12-02', grades: null }) }), '2026-12-02', 'pilot')).toBeNull();
+    expect(recordDaily(mem({ [DAILY_KEY]: '{oops' }), '2026-12-02', 'pilot', 'B', 1)).toBe('B');
+    expect(loadDaily(throwing, '2026-12-02', 'pilot')).toBeNull();
+    expect(recordDaily(throwing, '2026-12-02', 'pilot', 'S', 1)).toBe('S');
   });
-  it("records a grade only for today's mission at today's time of day", () => {
-    const now = new Date('2026-12-02T18:00:00Z');
-    const p = dailyPick('2026-12-02', MISSIONS);
-    const mode = TIME_MODES.indexOf(p.time);
+});
+
+describe("today's flight: what counts (0237)", () => {
+  // Panel finding: the When? and the date are the ones Fly started, not the ones on screen at the card.
+  const DAY = '2026-12-02';
+  const p = dailyPick(DAY, MISSIONS);
+  const mode = TIME_MODES.indexOf(p.time);
+  const endId = `${p.mission.airport}_${p.mission.rwy}`;
+  const simAt = (key, m, assist = 'pilot') => ({ assist, missionKey: key, timeOfDayMode: m, loadedMission: MISSIONS.find((x) => x.key === key) });
+  const atFly = (key, m, at = new Date(`${DAY}T18:00:00Z`)) => dailyFlight(at, key, m);
+  it("records a grade only for today's mission, started at today's time of day, landed on its runway", () => {
     const other = DAILY_POOL.find((k) => k !== p.key);
     const s = mem();
-    expect(dailyGraded(s, { missionKey: other, timeOfDayMode: mode }, { grade: 'S' }, now)).toBeNull();
-    expect(dailyGraded(s, { missionKey: p.key, timeOfDayMode: (mode + 1) % TIME_MODES.length }, { grade: 'S' }, now)).toBeNull();
+    const o = MISSIONS.find((x) => x.key === other);
+    expect(dailyGraded(s, atFly(other, mode), simAt(other, mode), `${o.airport}_${o.rwy}`, { grade: 'S' })).toBeNull();
+    expect(dailyGraded(s, atFly(p.key, (mode + 1) % 5), simAt(p.key, (mode + 1) % 5), endId, { grade: 'S' })).toBeNull();
+    expect(dailyGraded(s, null, simAt(p.key, mode), endId, { grade: 'S' })).toBeNull(); // no Fly seen
+    expect(dailyGraded(s, atFly(p.key, mode), simAt(p.key, mode), 'KDFW_18L', { grade: 'S' })).toBeNull(); // another runway
     expect(s.getItem(DAILY_KEY)).toBeNull();
-    expect(dailyGraded(s, { missionKey: p.key, timeOfDayMode: mode }, { grade: 'B' }, now)).toBe('B');
-    expect(loadDaily(s, '2026-12-02')).toBe('B');
+    expect(dailyGraded(s, atFly(p.key, mode), simAt(p.key, mode), endId, { grade: 'B' }, 7)).toBe('B');
+    expect(JSON.parse(s.getItem(DAILY_KEY))).toEqual({ v: 1, key: DAY, grades: { pilot: 'B' }, at: 7 });
+    expect(dailyGraded(s, atFly(p.key, mode), simAt(p.key, mode, 'kid'), endId, { grade: 'S' }, 8)).toBe('S');
+    expect(loadDaily(s, DAY, 'kid')).toBe('S');
+    expect(loadDaily(s, DAY, 'pilot')).toBe('B');
+  });
+  it('a When? changed in flight is not the flight Fly started (either way)', () => {
+    const wrong = (mode + 1) % 5;
+    const s = mem();
+    // Flown at another time, switched to the pick's just before touchdown: no credit.
+    expect(dailyGraded(s, atFly(p.key, wrong), simAt(p.key, mode), endId, { grade: 'S' })).toBeNull();
+    // Started right, switched away in flight: the time on screen is not the pick's either.
+    expect(dailyGraded(s, atFly(p.key, mode), simAt(p.key, wrong), endId, { grade: 'S' })).toBeNull();
+    expect(s.getItem(DAILY_KEY)).toBeNull();
+  });
+  it('a flight started before midnight in Dallas and landed after it counts for the day it started', () => {
+    const s = mem();
+    const late = new Date(`${DAY}T05:58:00Z`); // 23:58 CST on the 1st
+    const prev = dailyPick('2026-12-01', MISSIONS);
+    const m = TIME_MODES.indexOf(prev.time);
+    expect(dailyGraded(s, dailyFlight(late, prev.key, m), simAt(prev.key, m), `${prev.mission.airport}_${prev.mission.rwy}`, { grade: 'A' })).toBe('A');
+    expect(loadDaily(s, '2026-12-01', 'pilot')).toBe('A');
   });
 });

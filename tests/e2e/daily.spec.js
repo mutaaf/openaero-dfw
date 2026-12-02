@@ -6,12 +6,12 @@ import { MISSIONS } from '../../src/missions.js';
 test.use({ simWarp: 4, deviceScaleFactor: 0.25 });
 
 // Ticket 0237: Today's flight, one mission and time of day per Dallas date, the same for everyone.
-// The first 2027 date whose pick is the flare challenge by day (a short autoland to the card).
+// The first 2027 date whose pick is the 4 NM 35C final by day (the autoland to the card).
 const DATE = (() => {
   for (let t = Date.parse('2027-01-01T12:00:00Z'); ; t += 86400000) {
     const k = new Date(t).toISOString().slice(0, 10);
     const p = dailyPick(k, MISSIONS);
-    if (p.key === 'kdfw_35c_flare' && p.time === 'Noon') return k;
+    if (p.key === 'kdfw_35c_final' && p.time === 'Noon') return k;
   }
 })();
 const NOON = new Date(`${DATE}T18:00:00Z`); // 12:00 CST
@@ -29,7 +29,7 @@ test("Today's flight: Tab reaches it, Enter flies it, the grade is kept for the 
   const row = page.locator('#btnDaily');
   await expect(row).toBeVisible();
   await expect(row).toContainText("Today's flight");
-  await expect(row).toContainText('KDFW 35C Flare Challenge (1 NM), by day');
+  await expect(row).toContainText('KDFW RWY 35C (4 NM ILS Final), by day');
   await expect(page.locator('#txtDailyDone')).toHaveText('');
   const box = await row.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(44);
@@ -43,7 +43,7 @@ test("Today's flight: Tab reaches it, Enter flies it, the grade is kept for the 
   await page.keyboard.press('Enter');
   await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
   const s = await page.evaluate(() => window.openaeroDebug());
-  expect(s.mission).toBe('kdfw_35c_flare');
+  expect(s.mission).toBe('kdfw_35c_final');
   expect(s.sun.mode).toBe('Noon');
   // Land it (the ILS autoland) and the grade is kept under today's Dallas date.
   await page.click('#btnApApr');
@@ -52,8 +52,8 @@ test("Today's flight: Tab reaches it, Enter flies it, the grade is kept for the 
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('openaero_daily_v1')));
   if (grade === 'CRASH') expect(stored).toBeNull();
   else {
-    expect(stored).toMatchObject({ v: 1, key: DATE, grade });
-    await expect(page.locator('#txtBest')).toContainText(`Today's flight: ${grade}`);
+    expect(stored).toMatchObject({ v: 1, key: DATE, grades: { pilot: grade } }); // the Pilot level (playwright.config.js)
+    await expect(page.locator('#txtBest')).toContainText(`Today's flight, best today: ${grade}`);
     // The same day, the start screen says it is done.
     await page.clock.setSystemTime(NOON);
     await page.reload();
@@ -74,7 +74,7 @@ test("Today's flight flies the pick's own time of day, whatever When? was chosen
   await page.goto(`${BASE}?debug`);
   await page.locator('#onboardingModal').waitFor({ state: 'visible' });
   await expect(page.locator('#btnDaily')).toBeVisible();
-  await page.locator('#missionList .btnMission[data-scenario="kdfw_35c_flare"]').click();
+  await page.locator('#missionList .btnMission[data-scenario="kdfw_35c_final"]').click();
   await page.locator('#timePicker .btnTime[data-time="4"]').click(); // Night
   await page.locator('#btnStartFlight').click();
   await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
@@ -83,4 +83,28 @@ test("Today's flight flies the pick's own time of day, whatever When? was chosen
   await page.locator('#btnDaily').click();
   await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
   expect((await page.evaluate(() => window.openaeroDebug())).sun.mode).toBe('Noon');
+});
+
+test("Today's flight lends its time of day: the next mission picked by hand gets the player's When? back (0237)", async ({ page }) => {
+  await page.clock.setSystemTime(new Date(`${(() => {
+    for (let t = Date.parse('2027-01-01T12:00:00Z'); ; t += 86400000) {
+      const k = new Date(t).toISOString().slice(0, 10);
+      if (dailyPick(k, MISSIONS).time === 'Night') return k;
+    }
+  })()}T18:00:00Z`));
+  await page.goto(`${BASE}?debug`);
+  await page.locator('#onboardingModal').waitFor({ state: 'visible' });
+  await page.locator('#timePicker .btnTime[data-time="1"]').click(); // Dawn, the player's own
+  await expect(page.locator('#btnDaily')).toContainText('at night');
+  await page.locator('#btnDaily').click();
+  await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
+  const snap = () => page.evaluate(() => window.openaeroDebug());
+  expect((await snap()).sun.mode).toBe('Night');
+  // A night mission keeps its own sky; the next ordinary one gives Dawn back.
+  await page.locator('#btnOpenMissions').click();
+  await page.locator('#missionList .btnMission[data-scenario="kdfw_35c_night"]').click();
+  await expect.poll(async () => (await snap()).sun.mode).toBe('Night');
+  await page.locator('#missionList .btnMission[data-scenario="kgky_34_final"]').click();
+  await expect.poll(async () => (await snap()).sun.mode).toBe('Dawn');
+  await expect(page.locator('#timePicker .btnTime[data-time="1"]')).toHaveAttribute('aria-pressed', 'true');
 });

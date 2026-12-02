@@ -1,4 +1,4 @@
-// Today's flight (0237): one mission and one time of day per Dallas calendar date, the same for everyone,
+// Today's flight (0237): one mission (its runway) and one time of day per Dallas calendar date, the same for everyone,
 // chosen by a pure function of the date alone (no server, no account, no leaderboard). Pure: the clock and
 // the storage come in as arguments. src/dailyRow.js puts it on the start screen; results.js records the grade.
 //
@@ -14,9 +14,10 @@ export const DAILY_KEY = 'openaero_daily_v1';
 // Finals the Kid level can fly hands-off (assists.js lands them): no sky or airplane of their own, so the
 // pick's time of day and the player's airplane hold, and every airport here has runway and approach
 // lights (runwayLights.js), so Night is a real night approach. Not `crosswind_today`: its runway comes
-// from the live METARs and would differ between players. Append only: reordering changes every day's pick.
+// from the live METARs and would differ between players. One mission per runway end (not 35C's flare challenge
+// too: "never the day before" would still give 35C four days running). Append only: reordering changes every day's pick.
 export const DAILY_POOL = [
-  'kdfw_35c_final', 'kdfw_35c_flare', 'kdfw_17c_final', 'kdfw_36l_final', 'kdfw_13r_final',
+  'kdfw_35c_final', 'kdfw_17c_final', 'kdfw_36l_final', 'kdfw_13r_final',
   'kdal_31r_final', 'kdal_13l_final', 'kads_16_final', 'kafw_34l_final', 'kftw_16_final', 'kgky_34_final',
 ];
 // Day twice as often as dusk or night: the times are When?'s presets (sun.js TIME_MODES).
@@ -65,28 +66,45 @@ export function dailyPick(date, missions) {
 
 const RANK = { D: 1, C: 2, B: 3, A: 4, S: 5 };
 
-/** The best grade stored for `date`, or null (none, another date's, junk, or storage that throws). */
-export function loadDaily(storage, date) {
+// One record, for one date: the best grade at each assist level (assists.js; like openaero_best's @kid / @learner, a
+// Kid's hands-off S and a Pilot's hand-flown one are not the same flight). A record of another date reads as none.
+const readDaily = (storage, date) => {
   try {
     const d = JSON.parse(storage.getItem(DAILY_KEY));
-    return d?.v === 1 && d.key === date && RANK[d.grade] ? d.grade : null;
+    return d?.v === 1 && d.key === date && d.grades && typeof d.grades === 'object' ? d : null;
   } catch {
     return null;
   }
+};
+
+/** The best grade stored for `date` at `level`, or null (none, another date's, junk, or storage that throws). */
+export function loadDaily(storage, date, level) {
+  const g = readDaily(storage, date)?.grades[level];
+  return RANK[g] ? g : null;
 }
 
-/** Keeps `grade` for `date` if it beats the stored one (one record: another date's is replaced). Returns the best, or null for a crash. */
-export function recordDaily(storage, date, grade, now = Date.now()) {
+/** Keeps `grade` for `date` at `level` if it beats the stored one (one record: another date's is replaced). Returns the best, or null for a crash. */
+export function recordDaily(storage, date, level, grade, now = Date.now()) {
   if (!RANK[grade]) return null;
-  const prev = loadDaily(storage, date);
+  const prev = loadDaily(storage, date, level);
   if (prev && RANK[prev] >= RANK[grade]) return prev;
-  try { storage.setItem(DAILY_KEY, JSON.stringify({ v: 1, key: date, grade, at: now })); } catch { /* private mode */ }
+  const grades = { ...readDaily(storage, date)?.grades, [level]: grade };
+  try { storage.setItem(DAILY_KEY, JSON.stringify({ v: 1, key: date, grades, at: now })); } catch { /* private mode */ }
   return grade;
 }
 
-/** A graded flight counts when it is today's mission at today's time of day (sim.missionKey, sim.timeOfDayMode). */
-export function dailyGraded(storage, sim, result, now = new Date(), missions = [{ key: sim.missionKey }]) {
-  const pick = dailyPick(dailyKey(now), missions);
-  if (!pick || TIME_MODES[sim.timeOfDayMode] !== pick.time) return null;
-  return recordDaily(storage, pick.date, result.grade, now.getTime());
+/** What Fly started, for dailyGraded: { date, key, time } (the Dallas date, mission and When? at the tap). */
+export const dailyFlight = (now, missionKey, mode) => ({ date: dailyKey(now), key: missionKey, time: TIME_MODES[mode] });
+
+/**
+ * A graded flight counts when Fly started today's mission at today's time of day (`flight`, from dailyFlight at the
+ * tap, judged against the date it was flown on, even past midnight) and it is still that mission, at that time of
+ * day, landed on that mission's runway end (`endId`; airports.js ids are AIRPORT_IDENT), kept under `sim.assist`.
+ */
+export function dailyGraded(storage, flight, sim, endId, result, now = Date.now()) {
+  const pick = flight && dailyPick(flight.date, [{ key: flight.key }]);
+  if (!pick || pick.time !== flight.time || sim.missionKey !== pick.key || TIME_MODES[sim.timeOfDayMode] !== pick.time) return null;
+  const m = sim.loadedMission;
+  if (!m || m.key !== pick.key || endId !== `${m.airport}_${m.rwy}`) return null;
+  return recordDaily(storage, pick.date, sim.assist, result.grade, now);
 }

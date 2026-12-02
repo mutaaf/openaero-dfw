@@ -29,3 +29,22 @@ test("Today's flight is one tap on a phone (0237)", async ({ page }) => {
   expect(s.sun.mode).toBe(PICK.time);
   expect(errors).toEqual([]);
 });
+
+test("a returning player scrolled to their Continue card gets Today's flight as a chip by Fly (0237)", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('openaero_prefs_v1', JSON.stringify({ v: 1, sound: true, camera: 0, mission: 'kgky_34_final', at: 0 })));
+  await page.clock.setSystemTime(NOON);
+  await page.goto(BASE);
+  await page.locator('#onboardingModal').waitFor({ state: 'visible' });
+  await expect(page.locator('#btnStartFlight')).toHaveText(/Continue/);
+  const chip = page.locator('#btnDailyChip');
+  await expect(chip).toBeVisible();
+  await expect(chip).toBeInViewport();
+  const box = await chip.boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await chip.tap();
+  await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
+  const s = await page.evaluate(() => window.openaeroDebug());
+  expect(s.mission).toBe(PICK.key);
+  expect(s.sun.mode).toBe(PICK.time);
+});
