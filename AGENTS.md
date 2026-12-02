@@ -121,8 +121,9 @@ adding aircraft or modes. Never claim something is "live" or "real" unless it is
    the autopilot tutor `openaero_tutor_v1 = { v: 1, on, at }` (`src/apTutor.js`); the assist
    level `openaero_assist_v1 = { v: 1, level, at }` (`src/assists.js`); the clean view
    `openaero_view_v1 = { v: 1, clean, at }` (`src/viewPrefs.js`); sound, camera, the last mission flown and phone tilt steering
-  `openaero_prefs_v1 = { v: 1, sound, camera, mission, tilt, ghost, at }` (`src/prefs.js`, 0022; `tilt` 0231: off unless stored `true`; `ghost` 0230,
-   written by src/ghost.js and kept by savePrefs: absent = on, off for Kid); haptics
+  `openaero_prefs_v1 = { v: 1, sound, camera, mission, tilt, ghost, saver, at }` (`src/prefs.js`, 0022; `tilt` 0231: off unless stored `true`; `ghost` 0230,
+   written by src/ghost.js and kept by savePrefs: absent = on, off for Kid; `saver` 0238, the battery saver, written by src/saver.js and kept by
+   savePrefs (it keeps every field another module stored): absent = follow the browser's Save-Data, a stored `true`/`false` wins); haptics
    `openaero_haptics_v1 = { v: 1, on, at }` (`src/haptics.js`); the player's keys
    `openaero_keys_v1 = { v: 1, map, labels, at }` (`src/keyMap.js`, 0171; anything invalid falls back
    to the default keys); the touch hand `openaero_hand_v1 = { v: 1, left, at }` (`src/handPrefs.js`, 0221;
@@ -733,6 +734,12 @@ src/noShadowMap.js  a stand-in for three's WebGLShadowMap in WebGLRenderer only 
                     holds src/ to that. Want env maps: drop the alias
 src/resScale.js     adaptive render resolution: steps the 3D pixel ratio down on slow 1 s
                     windows, back up after a fast cool-down that backs off (pure, tested)
+src/saver.js        battery saver (0238, lazy chunk): Options #saverPicker; on, renderLoop's first line `saver?.skip()` returns on
+                    every second display frame (the next frame's dt spans it: the sim keeps wall-clock pace, the physics
+                    sub-steps it ≤ 1/60 s), the pixel ratio is capped at 1 and resScale is held (its grace never runs out while
+                    on). Stored as openaero_prefs_v1.saver; absent follows navigator.connection.saveData (then a toast at Fly
+                    says why). ?debug: window.openaeroSaver { state, frames() } (three's render.frame). Cards: kidFinal.test.js
+                    grades the same at 30 and 60 fps; e2e saver.spec.js counts drawn vs display frames
 src/haptics.js      phone haptics (0033): touchdownPattern by sink (landing.js's bands: < 240 fpm a 40 ms
                     tick, ≤ 600 80 ms, else [80,40,120]; Kid never the last; re-contacts too), stall/pull-up pulses once per onset (createAlertEdge,
                     3 s hold-off), feature-detected navigator.vibrate (Android; iOS has none). Reduced motion:
@@ -1020,6 +1027,9 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-12-02 (0238): 200.94 kB (the battery saver's lazy import and the render loop's `saver?.skip()`, +~70 B, and savePrefs keeping
+the stored record's other fields instead of the ghost's alone, −10 B, paid for by the ?debug snapshot's eight drill copies moving into the lazy
+debugScreen.js (`drills`), −0.10 kB; the toggle, Save-Data, the cadence and the resScale hold are saver.js's lazy chunk). ~60 B of headroom.
 2026-12-01 (0236): 200.96 kB (the imagery status's lazy import and per-frame call behind `stats.failed`, showToast's `top`, +0.09 kB over 0230's 200.87;
 the verdict, credit swap and toast words are imageryStatus.js's lazy chunk). ~30 B of headroom: the next boot feature trims first.
 2026-11-29 (0230): 200.87 kB (the ghost's lazy import and its four calls (update, drawHud, reset, the snapshot) and savePrefs keeping the

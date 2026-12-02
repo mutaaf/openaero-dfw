@@ -404,6 +404,24 @@ describe('Kid hands off in a crosswind grades as well as in calm air (flightMode
   }
 });
 
+// The battery saver (0238, saver.js) draws every second display frame, so main.js runs the assists once per 30 fps frame
+// instead of 60 (the physics still sub-steps at ≤ 1/60 s). The same hands-off final grades the same at both, calm and in
+// a crosswind: the saver changes how often the picture is drawn, not the landing.
+describe('Kid hands off grades the same with the battery saver on (30 fps) as off (60 fps) (0238)', () => {
+  const grade = (spec, r) => gradeLanding({ vsFpm: r.td.vsFpm, crossM: r.td.crossM, bankDeg: r.td.bankDeg, pastThresholdM: r.td.pastThrM,
+    pitchDeg: r.td.pitchDeg, runwayWidthM: r.td.widthM, iasKts: r.td.iasKts, vrefKts: spec.vrefKts });
+  for (const [ac, mission, wind] of [['c172', 'kads_16_final', {}], ['c172', 'kads_16_final', { fromDeg: 250, kts: 10 }], ['b738', 'kdfw_35c_final', {}]]) {
+    it(`${ac} ${mission}${wind.kts ? `, ${wind.kts} kt from ${wind.fromDeg}°` : ', calm'}: the same grade at 30 fps as at 60`, () => {
+      const spec = AIRCRAFT_DATABASE[ac];
+      const at60 = grade(spec, flyKidFinal(ac, mission, wind, null, null, 0, 0, 2));
+      const at30 = grade(spec, flyKidFinal(ac, mission, wind, null, null, 0, 0, 4));
+      console.log(`[${ac} kid final saver] 60 fps ${at60.grade} ${at60.score}, 30 fps ${at30.grade} ${at30.score}`);
+      expect(at30.grade).toBe(at60.grade);
+      expect(Math.abs(at30.score - at60.score)).toBeLessThanOrEqual(2);
+    });
+  }
+});
+
 // The F-16's stick commands up to 308°/s now (0156), ten times the rate Kid's bank hold was tuned
 // on; assists.js scales the hold by flightModel.js rollHoldScale. Kid hands off on DFW's final in a
 // 15 kt crosswind, the assist run once a frame at 60 and 30 fps: the bank stays small and the

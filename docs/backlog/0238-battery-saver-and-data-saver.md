@@ -1,7 +1,7 @@
 ---
 id: 0238
 title: Battery saver option: 30 fps cap and a lower pixel ratio, on by default under Save-Data
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: performance

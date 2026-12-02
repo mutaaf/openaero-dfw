@@ -211,7 +211,7 @@ let papiLamps = null; // THREE.Points, 4 lamps per runway end (RUNWAY_ENDS order
 
 // Render resolution: the device's pixel ratio capped at 2, stepped down on slow frames (0026).
 const resScale = createResScale(window.devicePixelRatio || 1);
-let resCounting = false;
+let resCounting = false, saver; // saver: the battery saver (0238, saver.js, lazy): every second frame drawn, ratio ≤ 1, resScale held
 // WebGL context lost and not yet restored (0034); see the webglcontextlost handler.
 const gfx = { lost: false, pausedIt: false, hidPaused: false, reloadTimer: 0 };
 
@@ -3782,6 +3782,7 @@ const MAX_FRAME_S = 0.25;
 let imagery;
 function renderLoop(time) {
   requestAnimationFrame(renderLoop);
+  if (saver?.skip()) return; // 0238: the next frame's dt spans this one
   const frameMs = time - lastTime;
   const dt = Math.min(frameMs / 1000, MAX_FRAME_S);
   lastTime = time;
@@ -3935,16 +3936,9 @@ window.openaeroDebug = () => {
     sky: { ...skyDome?.state, cityLights: nightUniforms.uNight.value, runwayLights: runwayLights?.count ?? 0 },
     lastLanding: sim.lastLanding,
     stabilizedGate: sim.gate,
-    goAround: sim.goAround ? { ...sim.goAround } : null,
-    stallDrill: sim.stallDrill ? { ...sim.stallDrill } : null,
     engineFailed: !!sim.engineFailed,
-    rto: sim.rto ? { ...sim.rto } : null,
-    windshear: sim.windshear ? { ...sim.windshear } : null,
-    steepTurns: sim.steepTurns ? { ...sim.steepTurns } : null,
+    ...debugScreen?.drills(sim), // ?debug (debugScreen.js, 0238 paid for the battery saver's hooks with it): goAround, stallDrill, rto, windshear, steepTurns, upset, slowFlight, emergencyDescent
     ...(sim.groundRef && { [grLib.SNAP]: grLib.debugSnap(sim.groundRef) }), // aroundPoint.js (0211) / rectCourse.js (0223) / sTurns.js (0224)
-    upset: sim.upset ? { ...sim.upset } : null,
-    slowFlight: sim.slowFlight ? { ...sim.slowFlight } : null,
-    emergencyDescent: sim.emergencyDescent ? { ...sim.emergencyDescent } : null,
     wake: sim.wake && wakeLib.debugSnap(sim.wake), // wake.js
     shortField: sim.shortField && { ...sim.shortField, end: sim.shortField.end.id },
     noFlap: sim.noFlap && nfLib.debugSnap(sim.noFlap),
@@ -4086,6 +4080,7 @@ function boot() {
   const gv = () => import('./gateVerdict.js').then((m) => (gateVerdict = m), () => setTimeout(gv, 5000)); // the gate's verdict (0137), the wind box (0230): retried
   gv();
   import('./ghost.js').then((m) => (ghost = m.createGhost(scene, sim, tiltLive)), console.warn); // the best landing's ghost (0230)
+  import('./saver.js').then((m) => (saver = m.createSaver(renderer, resScale, prefStore, showToast)), console.warn);
   import('./ads.js').then((m) => {
     ads = m.createAds({
       level: () => sim.assist,
