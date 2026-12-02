@@ -29,13 +29,14 @@ const _e = new Euler(0, 0, 0, 'YXZ');
 // air(body, dt): replaces the steady wind each step (harness.js turbulentAir: a METAR's gusts and turbulence, 0195).
 // rollS: keep rolling that long past the touchdown (idle, no brakes, Kid's pedals: main.js runwayUnderWheels).
 // learnerBelowM: the player switches to Learner that low (no de-crab: a crabbed touchdown; the rollout is Learner's).
-// every: the assist runs every that many 1/120 s sub-steps, as main.js runs it once a frame (4: 30 fps).
+// every: the assist runs every that many sub-steps (main.js runs it on every sub-step, integrateSubStep; the cards that pass 2/4
+// stress a slower assist). subDt: the physics sub-step (harness.js DT, 1/120 s, by default; main.js: 1/180 s at 60 fps, 1/90 s at 30).
 // lift(ap): the wake lesson's lift of the path (0115, wake.js kidLiftM) for approachGeometry's ap, else 0.
 // A mission with its own spawn speed and flaps (`kias`, `flaps`: the short-field lesson, 0181) spawns at them, as main.js
 // loadScenario does; drillKts(flapsFull) is its autothrottle target (main.js applyAssists drillKts; 0: Kid's own) and
 // fullFlaps the notch Kid's auto-flaps go to past the landing flaps (main.js applyAssists: the lesson's 30°).
 // bug: { kts(flapsIndex), gustAddKts }: the speed bug the coach and gate read (0219); the result's gate and speedCalls grade it.
-function flyKidFinal(acKey, missionKey, { fromDeg = 0, kts = 0, air = null, gustAddKts = 0, bug = null } = {}, over = null, stick = null, rollS = 0, learnerBelowM = 0, every = 1, lift = null, drillKts = null, fullFlaps = null) {
+function flyKidFinal(acKey, missionKey, { fromDeg = 0, kts = 0, air = null, gustAddKts = 0, bug = null } = {}, over = null, stick = null, rollS = 0, learnerBelowM = 0, every = 1, lift = null, drillKts = null, fullFlaps = null, subDt = undefined) {
   const spec = AIRCRAFT_DATABASE[acKey];
   const m = missionByKey(missionKey);
   const end = { ...runwayEnd(m.airport, m.rwy), thrY: 0 };
@@ -157,7 +158,7 @@ function flyKidFinal(acKey, missionKey, { fromDeg = 0, kts = 0, air = null, gust
     td = { pastThrM: -g.distM, crossM: g.crossM, vsFpm: lastVs * M_TO_FT * 60, iasKts: x.iasKts, t: x.t,
       driftDeg: driftAngleDeg(-_e.setFromQuaternion(x.quat, 'YXZ').y * 180 / Math.PI, x.vel.x, x.vel.z), bankDeg: attitude(x).bankRightDeg, pitchDeg: attitude(x).pitchDeg, widthM: end.widthM };
     return rollS <= 0;
-  });
+  }, subDt);
   return { td, thrFt, minVsFpm: minVs * M_TO_FT * 60, papi, roll, bank, gate, speedCalls };
 }
 
@@ -400,6 +401,29 @@ describe('Kid hands off in a crosswind grades as well as in calm air (flightMode
       console.log(`[c172 kid final] grade calm ${calm.grade} ${calm.score}, ${wind.kts} kt ${g.grade} ${g.score}`);
       expect(g.grade).toBe(calm.grade);
       expect(g.score).toBeGreaterThanOrEqual(calm.score - 0.5);
+    });
+  }
+});
+
+// The battery saver (0238, saver.js) draws ~30 frames a second instead of 60, so main.js step6DofPhysics sub-steps each
+// frame 3 x 1/90 s instead of 3 x 1/180 s (the assists run on every sub-step either way). The same hands-off final at
+// both sub-steps: the same grade, the touchdown sink within 15 fpm and the touchdown point within 10 m (physics panel).
+// Calm air and a steady wind only: in turbulence main.js draws one gust sample per frame, so a seed's gusts differ
+// between 30 and 60 fps and the grade matches as a spread over seeds, not flight by flight.
+describe('Kid hands off lands the same with the battery saver on (1/90 s sub-steps) as off (1/180 s) (0238)', () => {
+  const grade = (spec, r) => gradeLanding({ vsFpm: r.td.vsFpm, crossM: r.td.crossM, bankDeg: r.td.bankDeg, pastThresholdM: r.td.pastThrM,
+    pitchDeg: r.td.pitchDeg, runwayWidthM: r.td.widthM, iasKts: r.td.iasKts, vrefKts: spec.vrefKts });
+  for (const [ac, mission, wind] of [['c172', 'kads_16_final', {}], ['c172', 'kads_16_final', { fromDeg: 250, kts: 10 }], ['b738', 'kdfw_35c_final', {}], ['b738', 'kdfw_35c_final', { fromDeg: 270, kts: 15 }]]) {
+    it(`${ac} ${mission}${wind.kts ? `, ${wind.kts} kt from ${wind.fromDeg}°` : ', calm'}: the same landing at 30 fps as at 60`, () => {
+      const spec = AIRCRAFT_DATABASE[ac];
+      const r60 = flyKidFinal(ac, mission, wind, null, null, 0, 0, 1, null, null, null, 1 / 180);
+      const r30 = flyKidFinal(ac, mission, wind, null, null, 0, 0, 1, null, null, null, 1 / 90);
+      const at60 = grade(spec, r60), at30 = grade(spec, r30);
+      console.log(`[${ac} kid final saver] 60 fps ${at60.grade} ${at60.score} ${r60.td.vsFpm.toFixed(0)} fpm ${r60.td.pastThrM.toFixed(0)} m, 30 fps ${at30.grade} ${at30.score} ${r30.td.vsFpm.toFixed(0)} fpm ${r30.td.pastThrM.toFixed(0)} m`);
+      expect(at30.grade).toBe(at60.grade);
+      expect(Math.abs(at30.score - at60.score)).toBeLessThanOrEqual(2);
+      expect(Math.abs(r30.td.vsFpm - r60.td.vsFpm)).toBeLessThanOrEqual(15);
+      expect(Math.abs(r30.td.pastThrM - r60.td.pastThrM)).toBeLessThanOrEqual(10);
     });
   }
 });

@@ -219,6 +219,12 @@
           <button id="btnGhost" aria-pressed="false" class="hud-btn min-h-[44px] px-3 rounded-lg font-bold text-slate-100 disabled:opacity-60">Ghost: none yet</button>
           <span id="txtGhostWhy" role="status" class="basis-full text-[10px] text-slate-400 empty:hidden"></span>
         </div>
+        <!-- Battery saver (0238, src/saver.js unhides it): ≤ ~30 frames drawn a second, sharpness capped at 1x; on by itself under Save-Data (then Options opens) -->
+        <div id="saverPicker" role="group" aria-labelledby="txtSaverTitle" class="hidden flex-wrap items-center gap-2 text-xs text-slate-300">
+          <span id="txtSaverTitle">Battery saver<span class="block text-[10px] text-slate-400">draws at most 30 pictures a second and, on sharp screens, a slightly softer one, so the device works less hard; the airplane flies the same</span></span>
+          <button id="btnSaver" aria-pressed="false" class="hud-btn min-h-[44px] px-3 rounded-lg font-bold text-slate-100">Battery saver: OFF</button>
+          <span id="txtSaverWhy" role="status" class="basis-full text-[10px] text-slate-400 empty:hidden"></span>
+        </div>
         <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer">
           <input id="chkAutoSound" type="checkbox" checked class="w-4 h-4 rounded accent-sky-400" />
           <span>Enable Web Audio Turbines & Altitude Chirps</span>

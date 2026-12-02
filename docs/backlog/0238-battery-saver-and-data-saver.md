@@ -1,12 +1,12 @@
 ---
 id: 0238
 title: Battery saver option: 30 fps cap and a lower pixel ratio, on by default under Save-Data
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: performance
 created: 2026-12-02
-pr:
+pr: 357
 ---
 
 ## Why
@@ -45,3 +45,14 @@ and Save-Data stub (`page.addInitScript`).
 
 ## Out of scope
 Dropping imagery quality or tiles (a separate ticket if the numbers justify it), measuring battery, a thermal API.
+
+## As shipped (PR #357)
+- The cap is by time, not a frame counter: at most ~30 drawn frames a second at any refresh (every second frame at 60 Hz,
+  every fourth at 120 Hz), and none skipped on a device already under ~45 fps (`src/saver.js` drawThisFrame).
+- "No physics change" is precise as: the integration sub-steps each 30 fps frame 3 x 1/90 s instead of 3 x 1/180 s
+  (≤ 1/60 s either way); tests/flight/kidFinal.test.js lands the same at both (calm and a steady wind). In turbulence the
+  per-frame gust draw differs, so a seed's grade matches as a spread, not flight by flight.
+- No toast on the auto-enable: at Fly it overwrote the takeoff's density-altitude toast and covered the tapes (validation
+  panel). Instead the start screen opens Options on the toggle and its reason.
+- The `drawThisFrame(frameNo, saver)` the ticket put in resScale.js lives in saver.js (a boot module's export imported by a
+  lazy chunk grows boot).
