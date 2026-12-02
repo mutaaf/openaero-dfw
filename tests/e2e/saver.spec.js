@@ -2,15 +2,27 @@ import { test, expect } from './fixtures.js';
 import { BASE, stubTiles, collectErrors } from './helpers.js';
 
 // Ticket 0238: the battery saver. Off on a desktop by default; Options switches it (and the keyboard reaches it);
-// on, the loop draws every second display frame (counted by three's renderer.info.render.frame against the page's
-// own requestAnimationFrame ticks in the same window, so a loaded runner's frame rate cancels out) and the drawing
-// buffer holds at most one device pixel per CSS pixel. Save-Data (stubbed navigator.connection) turns it on at boot;
-// a stored OFF wins over it.
+// on, the loop draws at most ~30 frames a second and the drawing buffer holds at most one device pixel per CSS pixel.
+// Save-Data (stubbed navigator.connection) turns it on at boot and opens Options on its reason; a stored OFF wins.
 const saveData = () => Object.defineProperty(Navigator.prototype, 'connection', { configurable: true, get: () => ({ saveData: true }) });
 const stored = (saver) => {
   if (sessionStorage.getItem('seeded')) return; // once: a reload keeps what the page wrote
   sessionStorage.setItem('seeded', '1');
   localStorage.setItem('openaero_prefs_v1', JSON.stringify({ v: 1, sound: false, camera: 0, mission: null, saver, at: 0 }));
+};
+// A steady 60 Hz display whatever the runner's real frame rate: every rAF callback (and performance.now, which the
+// saver reads) sees the clock one 60th of a second on. A loaded CI runner drawing at a few fps would otherwise make
+// the saver (rightly) skip nothing (saver.js: a device under ~45 fps draws every frame).
+const clock60 = () => {
+  let t = 1000;
+  const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (cb) => raf(() => cb(t));
+  performance.now = () => t;
+  const step = () => { t += 1000 / 60; raf(step); };
+  raf(step);
+  window.__ticks = 0;
+  const count = () => { window.__ticks++; raf(count); };
+  raf(count);
 };
 const saverState = (page) => page.evaluate(() => window.openaeroSaver && { ...window.openaeroSaver.state });
 
@@ -27,14 +39,15 @@ async function options(page) {
   await btn.scrollIntoViewIfNeeded();
   return btn;
 }
-// Display frames (rAF ticks) and drawn frames over `ms` of wall time, the same window.
-const cadence = (page, ms) => page.evaluate((ms) => new Promise((done) => {
-  const f0 = window.openaeroSaver.frames();
-  let ticks = 0, stop = false;
-  const tick = () => { if (stop) return; ticks++; requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
-  setTimeout(() => { stop = true; done({ ticks, drawn: window.openaeroSaver.frames() - f0 }); }, ms);
-}), ms);
+// Display frames (rAF ticks) and drawn frames (three's render.frame) over the next `n` ticks (not a wall-clock window:
+// a loaded runner ticks slowly, and the fake 60 Hz clock makes the count, not the time, what matters).
+const cadence = (page, n) => page.evaluate((n) => new Promise((done) => {
+  const f0 = window.openaeroSaver.frames(), t0 = window.__ticks, s0 = window.openaeroDebug().simTime;
+  const poll = () => (window.__ticks - t0 >= n
+    ? done({ ticks: window.__ticks - t0, drawn: window.openaeroSaver.frames() - f0, simS: window.openaeroDebug().simTime - s0 })
+    : setTimeout(poll, 20));
+  poll();
+}), n);
 
 test('off by default on a desktop; Options switches it, the keyboard reaches it, and the choice is kept (0238)', async ({ page }) => {
   const errors = collectErrors(page);
@@ -47,7 +60,7 @@ test('off by default on a desktop; Options switches it, the keyboard reaches it,
   await expect(btn).toHaveText('Battery saver: ON');
   await expect(btn).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('openaero_prefs_v1')).saver)).toBe(true);
-  // Keyboard: focus it and press Enter (a real <button>: Tab reaches it).
+  // Keyboard: a real <button>; Enter and Space switch it.
   await btn.focus();
   await page.keyboard.press('Enter');
   await expect(btn).toHaveText('Battery saver: OFF');
@@ -63,14 +76,16 @@ test('off by default on a desktop; Options switches it, the keyboard reaches it,
 });
 
 test.describe('the drawing (0238)', () => {
-  test.use({ deviceScaleFactor: 2 });
-  test('on, the loop draws about half the display frames and the buffer is one device pixel per CSS pixel; off, every frame at 2x', async ({ page }) => {
-    await open(page, { init: [[stored, false]] });
+  // 2x for the cap, on a small viewport: swiftshader at 1280x720x2 drew 2-3 fps (device panel)
+  test.use({ viewport: { width: 480, height: 270 }, deviceScaleFactor: 2 });
+  test('on a 60 Hz display: on, about half the frames are drawn at one device pixel per CSS pixel and the sim keeps the clock; off, every frame at 2x', async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, { init: [[stored, false], [clock60]] });
     await page.locator('#btnStartFlight').click();
     await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
-    const off = await cadence(page, 2000);
-    expect(off.drawn / off.ticks).toBeGreaterThan(0.9);
     const w = () => page.evaluate(() => { const c = document.querySelector('canvas'); return c.width / c.clientWidth; });
+    const off = await cadence(page, 20);
+    expect(off.drawn / off.ticks).toBeGreaterThan(0.9);
     expect(await w()).toBeGreaterThan(1.4); // resScale's top rung on a 2x screen (it may have stepped to 1.5)
     await page.locator('#btnOpenMissions').evaluate((b) => b.click()); // the menu mid-flight: switch it on, close it
     const btn = await options(page);
@@ -79,27 +94,25 @@ test.describe('the drawing (0238)', () => {
     expect(await w()).toBeCloseTo(1, 2);
     await page.locator('#btnCloseModal').click();
     await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
-    const on = await cadence(page, 2000);
-    console.log(`[saver] off ${off.drawn}/${off.ticks}, on ${on.drawn}/${on.ticks}`);
+    const on = await cadence(page, 60);
+    console.log(`[saver] off ${off.drawn}/${off.ticks}, on ${on.drawn}/${on.ticks}, sim ${on.simS.toFixed(2)} s in ${(on.ticks / 60).toFixed(2)} s`);
     expect(on.drawn / on.ticks).toBeGreaterThanOrEqual(0.45);
     expect(on.drawn / on.ticks).toBeLessThanOrEqual(0.55);
     expect(await w()).toBeCloseTo(1, 2);
-    // The sim's clock keeps pace with the wall clock (no slow motion): ~2 s of sim in ~2 s.
-    const t0 = await page.evaluate(() => [window.openaeroDebug().simTime, performance.now()]);
-    await page.waitForTimeout(2000);
-    const t1 = await page.evaluate(() => [window.openaeroDebug().simTime, performance.now()]);
-    expect((t1[0] - t0[0]) / ((t1[1] - t0[1]) / 1000)).toBeGreaterThan(0.8);
+    // The sim's clock keeps the display's (no slow motion, no 2x): within a frame or two of the ticks' time.
+    expect(Math.abs(on.simS - on.ticks / 60)).toBeLessThan(0.05);
   });
 });
 
-test('Save-Data turns it on at boot and says why; a stored OFF wins over it (0238)', async ({ page }) => {
+test('Save-Data turns it on at boot and Options opens on why; a stored OFF wins over it (0238)', async ({ page }) => {
   await open(page, { init: [[saveData]] });
   expect(await saverState(page)).toMatchObject({ on: true, auto: true });
-  const btn = await options(page);
-  await expect(btn).toHaveText('Battery saver: ON');
-  await expect(page.locator('#txtSaverWhy')).toHaveText(/browser asked to save data/);
+  await expect(page.locator('#btnSaver')).toBeVisible(); // Options opened by itself
+  await expect(page.locator('#btnSaver')).toHaveText('Battery saver: ON');
+  await expect(page.locator('#txtSaverWhy')).toHaveText(/browser asked to save data.*downloads stay the same/);
   await page.locator('#btnStartFlight').click();
-  await expect(page.locator('#toast')).toHaveText(/Battery saver is on because your browser asked to save data/);
+  await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
+  await expect(page.locator('#toast')).not.toContainText('save data'); // nothing over the flight
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('openaero_prefs_v1') || '{}').saver)).toBe(undefined); // nothing chosen yet
 
   const p2 = await page.context().newPage();
@@ -108,5 +121,6 @@ test('Save-Data turns it on at boot and says why; a stored OFF wins over it (023
   await stubTiles(p2);
   await p2.goto(`${BASE}?debug`);
   await expect.poll(() => saverState(p2), { timeout: 15_000 }).toMatchObject({ on: false, auto: false });
+  await expect(p2.locator('#txtSaverWhy')).toHaveText('');
   await p2.close();
 });

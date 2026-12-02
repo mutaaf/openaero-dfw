@@ -63,7 +63,4 @@ export function overlay(text) {
 export const screen = (end, camera, canvas, ground, r) => ({ runwayScreen: runwayScreen(end, camera, canvas, ground), render: renderInfo(r), windsocks: window.openaeroWindsocks?.debug() ?? null });
 
 // openaeroDebug().render: the last frame's draw calls and triangles (off the boot budget, 0144).
-// The drills' state, a copy each (null when not flying that drill): moved out of main.js's snapshot (0238).
-export const DRILL_KEYS = ['goAround', 'stallDrill', 'rto', 'windshear', 'steepTurns', 'upset', 'slowFlight', 'emergencyDescent'];
-export const drills = (sim) => Object.fromEntries(DRILL_KEYS.map((k) => [k, sim[k] ? { ...sim[k] } : null]));
 export const renderInfo = (r) => r && { calls: r.info.render.calls, triangles: r.info.render.triangles };

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  PREFS_KEY, AUTO_TEXT, toastTop, drawThisFrame, saverRatio, saveDataAsked, loadSaverPref, saveSaverPref, saverAtBoot, createSaver,
+  PREFS_KEY, AUTO_TEXT, drawThisFrame, saverRatio, saveDataAsked, loadSaverPref, saveSaverPref, saverAtBoot, createSaver,
 } from '../../src/saver.js';
 import { PREFS_KEY as BOOT_KEY, savePrefs, loadPrefs } from '../../src/prefs.js';
 import { createResScale, stepResScale, resetResScale, RES_GRACE_MS } from '../../src/resScale.js';
@@ -16,13 +16,33 @@ const fakeRenderer = () => ({ ratio: 2, setPixelRatio(r) { this.ratio = r; }, in
 const SAVE = { connection: { saveData: true } };
 
 describe('battery saver (0238)', () => {
-  it('draws every frame when off and every second frame when on', () => {
-    const off = [], on = [];
-    for (let n = 1; n <= 120; n++) { off.push(drawThisFrame(n, false)); on.push(drawThisFrame(n, true)); }
-    expect(off.every(Boolean)).toBe(true);
-    expect(on.filter(Boolean).length).toBe(60);
-    // never two skipped (or two drawn) in a row: an even 30 of 60, not bursts
-    for (let i = 1; i < on.length; i++) expect(on[i]).not.toBe(on[i - 1]);
+  // Display frames at `hz` for `seconds`, through skip() as main.js calls it: how many are drawn.
+  const drawnAt = (s, hz, seconds = 2) => { let n = 0; for (let i = 1; i <= hz * seconds; i++) if (!s.skip(i * 1000 / hz)) n++; return n; };
+  const onSaver = () => createSaver(fakeRenderer(), createResScale(2), mem({ [PREFS_KEY]: JSON.stringify({ v: 1, saver: true }) }), {}, null);
+
+  it('caps the drawn frames near 30 a second at any refresh: every second frame at 60 Hz, every fourth at 120 Hz', () => {
+    expect(drawnAt(onSaver(), 60)).toBe(60);
+    expect(drawnAt(onSaver(), 120)).toBe(60);
+    expect(drawnAt(onSaver(), 90)).toBe(60);
+    const at144 = drawnAt(onSaver(), 144);
+    expect(at144).toBeGreaterThanOrEqual(56);
+    expect(at144).toBeLessThanOrEqual(64);
+    // 60 Hz: strictly alternating, not bursts
+    const s = onSaver(), seq = [];
+    for (let i = 1; i <= 20; i++) seq.push(!s.skip(i * 1000 / 60));
+    for (let i = 1; i < seq.length; i++) expect(seq[i]).not.toBe(seq[i - 1]);
+  });
+
+  it('never skips a frame on a device already under ~45 fps (that would push a slow frame past the 0.25 s cap)', () => {
+    for (const hz of [40, 30, 20, 4]) expect(drawnAt(onSaver(), hz)).toBe(hz * 2);
+    expect(drawThisFrame(16.7, 16.7, false)).toBe(true); // off: every frame
+    // A frame that comes late (jank at 60 Hz) is drawn, and the cadence carries on from it
+    const s = onSaver();
+    expect(s.skip(1000)).toBe(false);
+    expect(s.skip(1016.7)).toBe(true);
+    expect(s.skip(1066.7)).toBe(false); // 50 ms late frame
+    expect(s.skip(1083.3)).toBe(true);
+    expect(s.skip(1100)).toBe(false);
   });
 
   it('caps the pixel ratio at 1 when on and leaves resScale\'s rung alone when off', () => {
@@ -69,28 +89,29 @@ describe('battery saver (0238)', () => {
     expect(JSON.parse(st().getItem(PREFS_KEY))).toEqual({ v: 1, saver: true, at: 1 });
   });
 
-  it('skip() halves the drawn frames, and the skipped frame\'s time lands in the next drawn one (no speed-up)', () => {
+  it('skip() halves the drawn frames at 60 Hz, and the skipped frame\'s time lands in the next drawn one (no speed-up)', () => {
     const r = fakeRenderer(), res = createResScale(2);
-    const s = createSaver(r, res, mem({ [PREFS_KEY]: JSON.stringify({ v: 1, saver: true }) }), () => {}, {}, null);
+    const s = createSaver(r, res, mem({ [PREFS_KEY]: JSON.stringify({ v: 1, saver: true }) }), {}, null);
     expect(s.on).toBe(true);
     expect(r.ratio).toBe(1); // applied at creation
     // main.js renderLoop: a skipped frame returns before lastTime moves, so dt = time since the last drawn frame
     let last = 0, simT = 0, drawn = 0;
     for (let i = 1; i <= 600; i++) {
       const t = i * 1000 / 60;
-      if (s.skip()) continue;
+      if (s.skip(t)) continue;
       simT += t - last; last = t; drawn++;
     }
     expect(drawn).toBe(300);
-    expect(simT).toBeCloseTo(10_000, 6); // 10 s of display frames is 10 s of sim
+    expect(simT).toBeCloseTo(last, 6); // the sim is exactly at the last drawn frame's time: nothing lost, nothing doubled
+    expect(10_000 - simT).toBeLessThanOrEqual(1000 / 60 + 1e-6); // at most the one skipped frame behind the wall clock
   });
 
   it('holds resScale still while on (a 33 ms frame is the cap, not load) and gives it back its grace second when off', () => {
     const r = fakeRenderer(), res = createResScale(2);
     const st = mem({ [PREFS_KEY]: JSON.stringify({ v: 1, saver: true }) });
-    const s = createSaver(r, res, st, () => {}, {}, null);
+    const s = createSaver(r, res, st, {}, null);
     for (let i = 0; i < 1200; i++) {
-      if (s.skip()) continue;
+      if (s.skip(i * 1000 / 60)) continue;
       stepResScale(res, 33.3);
       if (i === 500) resetResScale(res); // a pause or a menu on the way
     }
@@ -99,23 +120,26 @@ describe('battery saver (0238)', () => {
     expect(s.state.skipped).toBe(600);
   });
 
-  it('the toggle switches it, stores it, restores resScale\'s ratio and says why when Save-Data switched it on', () => {
+  it('the toggle switches it, stores it, restores resScale\'s ratio, and says why (Options opened) when Save-Data switched it on', () => {
     const els = {};
+    let opened = false;
     const el = (id) => (els[id] ??= { id, textContent: '', attrs: {}, cls: new Set(['hidden']), listeners: {},
       setAttribute(k, v) { this.attrs[k] = v; }, classList: { replace: (a, b) => { els[id].cls.delete(a); els[id].cls.add(b); }, toggle: (c, on) => (on ? els[id].cls.add(c) : els[id].cls.delete(c)) },
-      addEventListener(e, f) { (this.listeners[e] ??= []).push(f); } });
+      addEventListener(e, f) { (this.listeners[e] ??= []).push(f); },
+      closest: () => ({ setAttribute: (k) => { if (k === 'open') opened = true; } }) });
     const doc = { getElementById: el };
-    const r = fakeRenderer(), res = createResScale(2), st = mem(), toasts = [];
-    const s = createSaver(r, res, st, (m) => toasts.push(m), SAVE, doc);
+    const r = fakeRenderer(), res = createResScale(2), st = mem();
+    const s = createSaver(r, res, st, SAVE, doc);
     expect(s.on).toBe(true);
+    expect(opened).toBe(true);
     expect(els.saverPicker.cls.has('flex')).toBe(true);
     expect(els.btnSaver.textContent).toBe('Battery saver: ON');
     expect(els.btnSaver.attrs['aria-pressed']).toBe('true');
-    expect(els.txtSaverWhy.textContent).toMatch(/browser asked to save data/);
-    expect(loadSaverPref(st)).toBe(null); // nothing stored until the player chooses
-    els.btnStartFlight.listeners.click[0]();
-    expect(toasts).toEqual([AUTO_TEXT]);
+    expect(els.txtSaverWhy.textContent).toBe(AUTO_TEXT);
+    expect(AUTO_TEXT).toMatch(/browser asked to save data/);
+    expect(AUTO_TEXT).toMatch(/downloads stay the same/); // honest: the tiles are not cut
     expect(AUTO_TEXT).not.toMatch(/\d+ ?%|hours?|minutes?/); // never claims a measured saving
+    expect(loadSaverPref(st)).toBe(null); // nothing stored until the player chooses
     res.graceMs = Infinity;
     els.btnSaver.listeners.click[0]();
     expect(s.on).toBe(false);
@@ -124,22 +148,14 @@ describe('battery saver (0238)', () => {
     expect(els.btnSaver.textContent).toBe('Battery saver: OFF');
     expect(els.txtSaverWhy.textContent).toBe('');
     expect(loadSaverPref(st)).toBe(false);
-    expect(s.skip()).toBe(false);
+    expect(s.skip(0)).toBe(false);
+    expect(s.skip(16.7)).toBe(false); // off: every frame
   });
 
-  it('the toast clears the horizon: above it, below it on a short landscape phone (0236\'s rule)', async () => {
-    const { imageryToastTop } = await import('../../src/imageryStatus.js');
-    for (const [w, h] of [[390, 844], [844, 390], [1280, 720], [820, 1180], [667, 375]]) expect(toastTop(w, h)).toBe(imageryToastTop(w, h));
-  });
-
-  it('switched off before Fly: no Save-Data toast', () => {
-    const els = {};
-    const el = (id) => (els[id] ??= { textContent: '', listeners: {}, setAttribute() {}, classList: { replace() {}, toggle() {} },
-      addEventListener(e, f) { (this.listeners[e] ??= []).push(f); } });
-    const toasts = [];
-    createSaver(fakeRenderer(), createResScale(2), mem(), (m) => toasts.push(m), SAVE, { getElementById: el });
-    els.btnSaver.listeners.click[0]();
-    els.btnStartFlight.listeners.click[0]();
-    expect(toasts).toEqual([]);
+  it('a player who chose: Options stays as it was (nothing opened)', () => {
+    let opened = false;
+    const el = () => ({ textContent: '', setAttribute() {}, classList: { replace() {}, toggle() {} }, addEventListener() {}, closest: () => ({ setAttribute: () => { opened = true; } }) });
+    createSaver(fakeRenderer(), createResScale(2), mem({ [PREFS_KEY]: JSON.stringify({ v: 1, saver: true }) }), SAVE, { getElementById: el });
+    expect(opened).toBe(false);
   });
 });

@@ -1,21 +1,26 @@
-// Battery saver (ticket 0238), a lazy chunk: main.js imports it after boot and asks it two things each display
-// frame, skip() (draw this one or not) and on (hold the adaptive resolution still). On, the loop draws every second
-// display frame: a skipped frame returns before anything runs, so the next one's dt is the real time since the last
-// drawn frame and the physics sub-steps it as it would any 30 fps frame (main.js step6DofPhysics: ≤ 1/60 s each). The
-// drawing buffer is capped at one device pixel per CSS pixel (resScale.js's ladder still runs when it is off).
+// Battery saver (ticket 0238), a lazy chunk: main.js imports it after boot and asks it, first thing each display frame,
+// skip(). On, the loop draws no more than ~30 frames a second (drawThisFrame below): a skipped frame returns before
+// anything runs, so the next one's dt is the real time since the last drawn frame and the physics sub-steps it as it
+// would any 30 fps frame (main.js step6DofPhysics: ≤ 1/60 s each). The drawing buffer is capped at one device pixel per
+// CSS pixel, and resScale.js's ladder is held (it runs again when the saver is off).
 // The choice rides in openaero_prefs_v1 as `saver` (prefs.js savePrefs keeps it): absent follows the browser's
 // Save-Data signal (navigator.connection.saveData, Chromium; feature-detected), a stored true / false wins over it.
-// Nothing here claims a measured saving: it draws half the frames, that is all it says.
+// Nothing here claims a measured saving: it draws fewer frames, that is all it says.
 export const PREFS_KEY = 'openaero_prefs_v1';
 export const SAVER_MAX_RATIO = 1;
-export const AUTO_TEXT = 'Battery saver is on because your browser asked to save data. Change it in Options.';
+// Said under the toggle, with Options opened on the start screen, when Save-Data switched it on. Not a toast at Fly:
+// that overwrote the takeoff's density-altitude toast and covered the tapes in the busiest seconds (0238 panel).
+// Honest: downloads are unchanged, only the drawing is lighter.
+export const AUTO_TEXT = 'On because your browser asked to save data. It makes the game draw less; downloads stay the same.';
 
-// Where the toast goes: imageryStatus.js imageryToastTop's rule (0236), inlined (that is another lazy chunk): above the
-// horizon band, or below it on a short landscape phone, where the band above holds the heading and wind boxes.
-export const toastTop = (w, h) => (w > h && h < 500 ? '66%' : '20%');
-
-/** Draw display frame `frameNo` (1, 2, 3 …)? Every frame when off, every second one when on. */
-export const drawThisFrame = (frameNo, on) => !on || frameNo % 2 === 0;
+// The cap: no more than ~30 drawn frames a second, whatever the screen's refresh. A display frame is drawn when it
+// is nearer to 1/30 s after the last drawn one than the next display frame would be: every second frame at 60 Hz,
+// every fourth at 120 Hz, every fifth or so at 144 Hz. A device already slower than ~45 fps (a display frame over
+// 22 ms) draws every frame: skipping one there would only make a slow frame slower and push it past main.js's
+// 0.25 s catch-up cap, where the sim loses time.
+export const SAVER_FRAME_MS = 1000 / 30;
+/** Draw this display frame? sinceDrawnMs: since the last drawn frame; frameMs: since the last display frame. */
+export const drawThisFrame = (sinceDrawnMs, frameMs, on = true) => !on || !(sinceDrawnMs < SAVER_FRAME_MS - frameMs / 2);
 
 /** The drawing buffer's pixel ratio: resScale's rung, capped at 1 when on. */
 export const saverRatio = (ratio, on) => (on ? Math.min(ratio, SAVER_MAX_RATIO) : ratio);
@@ -46,12 +51,12 @@ export function saverAtBoot(stored, nav) {
   return { on, auto: on };
 }
 
-// renderer: three's WebGLRenderer; res: resScale.js's state (its .ratio); storage: () => localStorage (may throw);
-// toast(msg, ms): main.js showToast. The Options toggle is index.html #saverPicker, unhidden here.
-// Positional (main.js pays for every byte at boot).
-export function createSaver(renderer, res, storage, toast = () => {}, nav = globalThis.navigator, doc = globalThis.document) {
+// renderer: three's WebGLRenderer; res: resScale.js's state (its .ratio); storage: () => localStorage (may throw;
+// main.js prefStore's getter). The Options toggle is index.html #saverPicker, unhidden here. Positional, the rest
+// defaulted here: main.js pays for every byte at boot.
+export function createSaver(renderer, res, storage = () => globalThis.localStorage, nav = globalThis.navigator, doc = globalThis.document) {
   const boot = saverAtBoot(loadSaverPref(storage), nav);
-  const st = { on: boot.on, auto: boot.auto, n: 0, skipped: 0 };
+  const st = { on: boot.on, auto: boot.auto, tick: -Infinity, drawn: -Infinity, skipped: 0 };
   const apply = () => renderer?.setPixelRatio(saverRatio(res.ratio, st.on));
 
   const picker = doc?.getElementById('saverPicker'), btn = doc?.getElementById('btnSaver'), why = doc?.getElementById('txtSaverWhy');
@@ -60,7 +65,7 @@ export function createSaver(renderer, res, storage, toast = () => {}, nav = glob
     btn.textContent = `Battery saver: ${st.on ? 'ON' : 'OFF'}`;
     btn.setAttribute('aria-pressed', String(st.on));
     btn.classList.toggle('active', st.on);
-    if (why) why.textContent = st.auto ? 'On because your browser asked to save data.' : '';
+    if (why) why.textContent = st.auto ? AUTO_TEXT : '';
   }
   picker?.classList.replace('hidden', 'flex');
   btn?.addEventListener('click', () => {
@@ -71,20 +76,23 @@ export function createSaver(renderer, res, storage, toast = () => {}, nav = glob
     apply();
     syncUi();
   });
-  // Said once, as the start screen closes (the toast sits under the menu).
-  if (st.auto) doc?.getElementById('btnStartFlight')?.addEventListener('click', () => st.auto && toast(AUTO_TEXT, 6000, toastTop(globalThis.innerWidth, globalThis.innerHeight)), { once: true }); // not if they switched it already
+  // Switched on by the browser, not the player: Options opens on it so the reason is in view before Fly.
+  if (st.auto) picker?.closest?.('details')?.setAttribute('open', '');
   syncUi();
   if (st.on) apply();
 
   const saver = {
     get on() { return st.on; },
-    // Once per display frame, first thing: true = return without drawing (or stepping) this one.
-    skip() {
+    // Once per display frame, first thing (the time: now, as main.js calls it; tests pass their own): true = return
+    // without drawing (or stepping) this one.
+    skip(time = performance.now()) {
+      const frame = time - st.tick;
+      st.tick = time;
       if (!st.on) return false;
       // resScale stays where it was: a 33 ms frame is the cap, not load (stepResScale counts down a grace that never
       // ends; resetResScale, at the next pause or menu, or the switch going off, gives it back its one second).
       res.graceMs = Infinity;
-      if (drawThisFrame(++st.n, true)) return false;
+      if (drawThisFrame(time - st.drawn, frame)) { st.drawn = time; return false; }
       st.skipped++;
       return true;
     },

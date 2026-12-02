@@ -211,7 +211,7 @@ let papiLamps = null; // THREE.Points, 4 lamps per runway end (RUNWAY_ENDS order
 
 // Render resolution: the device's pixel ratio capped at 2, stepped down on slow frames (0026).
 const resScale = createResScale(window.devicePixelRatio || 1);
-let resCounting = false, saver; // saver: the battery saver (0238, saver.js, lazy): every second frame drawn, ratio ≤ 1, resScale held
+let resCounting = false, saver; // saver: the battery saver (0238, saver.js, lazy): ≤ ~30 frames drawn a second, ratio ≤ 1, resScale held
 // WebGL context lost and not yet restored (0034); see the webglcontextlost handler.
 const gfx = { lost: false, pausedIt: false, hidPaused: false, reloadTimer: 0 };
 
@@ -3937,16 +3937,16 @@ window.openaeroDebug = () => {
     lastLanding: sim.lastLanding,
     stabilizedGate: sim.gate,
     engineFailed: !!sim.engineFailed,
-    ...debugScreen?.drills(sim), // ?debug (debugScreen.js, 0238 paid for the battery saver's hooks with it): goAround, stallDrill, rto, windshear, steepTurns, upset, slowFlight, emergencyDescent
+    // The drills' state, a copy each, null when not flying that one (one loop since 0238: it paid for the battery saver's hooks).
+    ...Object.fromEntries(['goAround', 'stallDrill', 'rto', 'windshear', 'steepTurns', 'upset', 'slowFlight', 'emergencyDescent'].map((k) => [k, sim[k] ? { ...sim[k] } : null])),
     ...(sim.groundRef && { [grLib.SNAP]: grLib.debugSnap(sim.groundRef) }), // aroundPoint.js (0211) / rectCourse.js (0223) / sTurns.js (0224)
     wake: sim.wake && wakeLib.debugSnap(sim.wake), // wake.js
-    shortField: sim.shortField && { ...sim.shortField, end: sim.shortField.end.id },
     noFlap: sim.noFlap && nfLib.debugSnap(sim.noFlap),
     wingLow: sim.wingLow && wlLib.debugSnap(sim.wingLow), // wingLow.js (0189 paid for the power-off 180's wiring with it)
     touchYaw: sim.touchYaw,
-    softField: sim.softField && { ...sim.softField, end: sim.softField.end.id },
     xwTakeoff: sim.xwTakeoff && xtLib.debugSnap(sim.xwTakeoff), // xwTakeoff.js (0220)
-    shortTakeoff: sim.shortTakeoff && { ...sim.shortTakeoff, end: sim.shortTakeoff.end.id }, // shortTakeoff.js (0225)
+    // The runway lessons' state with their runway end's id (shortField.js 0181, softField.js 0182, shortTakeoff.js 0225).
+    ...Object.fromEntries(['shortField', 'softField', 'shortTakeoff'].map((k) => [k, sim[k] && { ...sim[k], end: sim[k].end.id }])),
     surfaceMu: sim.surfaceMu,
     takeoffCalls: [...sim.takeoffCalls],
     landmarks: debugScreen?.landmarkSeats(landmarks, ground) ?? null, // ?debug (debugScreen.js)
@@ -4080,7 +4080,7 @@ function boot() {
   const gv = () => import('./gateVerdict.js').then((m) => (gateVerdict = m), () => setTimeout(gv, 5000)); // the gate's verdict (0137), the wind box (0230): retried
   gv();
   import('./ghost.js').then((m) => (ghost = m.createGhost(scene, sim, tiltLive)), console.warn); // the best landing's ghost (0230)
-  import('./saver.js').then((m) => (saver = m.createSaver(renderer, resScale, prefStore, showToast)), console.warn);
+  import('./saver.js').then((m) => (saver = m.createSaver(renderer, resScale)), console.warn);
   import('./ads.js').then((m) => {
     ads = m.createAds({
       level: () => sim.assist,
