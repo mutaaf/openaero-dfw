@@ -6,7 +6,8 @@ import { MISSIONS } from '../../src/missions.js';
 test.use({ simWarp: 4, deviceScaleFactor: 0.25 });
 
 // Ticket 0237: Today's flight, one mission and time of day per Dallas date, the same for everyone.
-// The first 2027 date whose pick is the 4 NM 35C final by day (the autoland to the card).
+// The first 2027 date whose pick is the 35C final by day. The test lands it from 1 NM (?debug's final, same mission
+// key and runway) so the autoland costs CI seconds, not a 4 NM approach (CI's 30 min limit).
 const DATE = (() => {
   for (let t = Date.parse('2027-01-01T12:00:00Z'); ; t += 86400000) {
     const k = new Date(t).toISOString().slice(0, 10);
@@ -24,7 +25,7 @@ test("Today's flight: Tab reaches it, Enter flies it, the grade is kept for the 
   test.setTimeout(150_000);
   const errors = collectErrors(page);
   await page.clock.setSystemTime(NOON);
-  await page.goto(BASE);
+  await page.goto(`${BASE}?debug`);
   await page.locator('#onboardingModal').waitFor({ state: 'visible' });
   const row = page.locator('#btnDaily');
   await expect(row).toBeVisible();
@@ -46,6 +47,8 @@ test("Today's flight: Tab reaches it, Enter flies it, the grade is kept for the 
   expect(s.mission).toBe('kdfw_35c_final');
   expect(s.sun.mode).toBe('Noon');
   // Land it (the ILS autoland) and the grade is kept under today's Dallas date.
+  await page.evaluate(() => window.openaeroDebugFinal('KDFW', '35C', 1, 0, { key: 'kdfw_35c_final' }));
+  expect((await page.evaluate(() => window.openaeroDebug())).sun.mode).toBe('Noon');
   await page.click('#btnApApr');
   await expect(page.locator('#resultsCard')).toBeVisible({ timeout: 120_000 });
   const grade = (await page.locator('#txtGrade').textContent()).trim();
