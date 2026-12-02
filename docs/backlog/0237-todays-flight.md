@@ -1,12 +1,12 @@
 ---
 id: 0237
 title: "Today's flight": one shared daily mission, the same for everyone, with no server
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: player-feel
 created: 2026-12-02
-pr:
+pr: 358
 ---
 
 ## Why

@@ -40,7 +40,8 @@ test('keyboard: Tab reaches ENTER COCKPIT with a visible focus ring, Enter start
   await page.goto(BASE);
   await expect(page.locator('#onboardingModal')).toBeVisible();
   let reached = false;
-  for (let i = 0; i < 60 && !reached; i++) {
+  // The start screen has ~60 stops (one per mission card, Today's flight among them, 0237): the cap is a loop bound, not a target.
+  for (let i = 0; i < 80 && !reached; i++) {
     await page.keyboard.press('Tab');
     const id = await page.evaluate(() => document.activeElement?.id);
     // Focus never leaves the open modal.

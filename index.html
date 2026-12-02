@@ -177,6 +177,13 @@
 
       <!-- Mission picker (ticket 0029): generated from src/missions.js by buildMissionPicker() -->
       <div class="flex flex-col gap-1.5">
+      <!-- Today's flight (0237, src/daily.js): one mission and time of day per Dallas date, the same for everyone; src/dailyRow.js
+           fills and shows it. Its space is held (invisible) from the first paint, so the late chunk never moves the list under a finger -->
+      <button id="btnDaily" class="invisible flex hud-btn p-3 min-h-[44px] rounded-xl text-left flex-col gap-1 text-xs mb-1" style="border-color: rgba(232, 121, 249, 0.6)">
+        <span class="flex items-center justify-between gap-2 font-bold"><span class="text-fuchsia-300">★ Today's flight</span><span id="txtDailyDone"></span></span>
+        <span class="text-[11px] text-slate-100"><span id="txtDailyMission">KDFW RWY 35C (4 NM ILS Final)</span>, <span id="txtDailyTime">by day</span></span>
+        <span class="text-[10px] text-slate-300">The same runway and time of day for everyone today (your airplane and help level, the live weather), a new one at midnight in Dallas. Tap to fly it.</span>
+      </button>
       <div class="step-title"><span class="step-n">3</span>Where to?</div>
       <!-- Density altitude from the mission field's METAR (ticket 0111, atmosphere.js) -->
       <p id="txtDensityAlt" class="text-[11px] text-slate-300 min-h-[1rem]"><span id="txtDaValue"></span> <span id="txtThinAir" class="hidden text-amber-300"></span></p>
@@ -244,6 +251,8 @@
       <div class="shrink-0 flex items-center justify-between gap-3 border-t border-slate-700/80 pt-3">
         <div class="min-w-0 line-clamp-2 leading-tight text-[11px] text-slate-300"><b id="txtPickedMission" class="text-white"></b></div>
         <a id="lnkCredits" href="credits.html" target="_blank" rel="noopener" class="ml-auto shrink-0 inline-flex items-center min-h-[44px] px-2 text-[11px] text-slate-300 underline underline-offset-2 hover:text-white">Credits</a>
+        <!-- Today's flight (0237): src/dailyRow.js shows it while the row is scrolled out of sight -->
+        <button id="btnDailyChip" class="hidden shrink-0 hud-btn min-h-[44px] px-2 rounded-xl text-[11px] font-bold text-fuchsia-300" style="border-color: rgba(232, 121, 249, 0.6)">★ Today</button>
         <button id="btnStartFlight" class="btn-fly shrink-0 whitespace-nowrap px-7 py-2.5 min-h-[48px] rounded-xl text-sm font-black tracking-wide text-slate-950">
           Fly ✈
         </button>
