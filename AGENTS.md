@@ -1043,9 +1043,10 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
-2026-12-02 (0240): 200.99-201.00 kB (no boot JS: the first-visit class is a ~500 B inline script in index.html, set before the first paint,
-and the lazy dailyRow.js's returning(); a `bestGrades` import from the lazy chunk cost the entry +0.01 kB, so it is written out there;
-the entry still moves ±0.01 kB with the lazy chunks' hashed names). No headroom: the next boot feature trims first.
+2026-12-02 (0240): 200.97 kB (no boot JS for the feature: the first-visit class is a ~500 B inline script in index.html, set before
+the first paint, and the lazy dailyRow.js's returning(); a `bestGrades` import from the lazy chunk cost the entry +0.01 kB, so it is
+written out there. At 200.99 the entry tipped over the limit on hash names alone (a CSS edit changed the asset names it lists, ±0.01),
+so the mission picker's heading class string became styles.css `.pick-head`, −0.03 kB, computed style identical). ~30 B of headroom.
 2026-12-02 (0237): 200.99 kB (Today's flight: boot's results-chunk fetch also mounts the start screen's row, +10 B; the row,
 the date pick and the grade's record are the results chunk's (dailyRow.js, daily.js), driving the start screen's own buttons).
 2026-12-02 (0238): 200.98 kB (the battery saver's lazy import and the render loop's `saver?.skip()`, +~70 B, and savePrefs keeping
