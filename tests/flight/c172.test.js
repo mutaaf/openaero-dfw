@@ -202,6 +202,19 @@ for (const model of ['flightModel', 'jsbsim']) describe(`Cessna 172S vs POH (${m
     within(rocFpm(14000 / 3.28084), 100, 0.35);
   });
 
+  // POH Fig. 5-7 Time, Fuel and Distance to Climb (full throttle, standard temperature, 2550 lb): sea
+  // level to 8,500 ft takes 15.5 min (interpolated between the chart's 8,000 and 9,000 ft rows, the
+  // same figure the fuel card below uses). A steady climb is flown at each 1,000 ft and the time is
+  // the integral of dh / ROC, the speed on Fig. 5-6's schedule (74 KIAS at sea level, 72 at 10,000 ft).
+  it('climbs from sea level to 8,500 ft in about 15.5 min, full throttle, ISA (POH Fig. 5-7, ±15%)', () => {
+    const rows = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 8500];
+    const roc = rows.map((ft) => rocFpm(ft / M_TO_FT, 74 - (2 * ft) / 10000));
+    let min = 0;
+    for (let i = 1; i < rows.length; i++) min += (rows[i] - rows[i - 1]) / ((roc[i] + roc[i - 1]) / 2);
+    console.log(`[c172 ${model}] sea level to 8,500 ft: ${min.toFixed(1)} min (POH Fig. 5-7: 15.5)`);
+    within(min, 15.5, 0.15);
+  });
+
   // POH Fig. 4-3 / 5-8 (2550 lb, standard day): at 8,000 ft, 2700 rpm, 77% BHP, 124 KTAS
   // (Fig. 4-3 says 124 KTAS at 75% power, 8000 ft). Full throttle at 8,000 ft is the
   // nearest the model's power lever gets to that row. The pilot holds altitude with pitch
