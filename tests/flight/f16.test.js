@@ -183,6 +183,52 @@ describe('F-16C capability bound (not a performance claim)', () => {
   });
 });
 
+// Ticket 0239: USAF fact sheet, General Characteristics: ceiling "above 50,000 feet (15 kilometers)".
+// That is a round figure ("above"), so this bound is a floor, not a measured ceiling: a thrust or
+// density change that left the jet unable to hold 50,000 ft would fail here while the zoom card
+// above (40,000 ft) stayed green. Clean, full afterburner, 12 t (the mass every card here flies),
+// ISA, from 40,000 ft at Mach 1.4 the harness pilot climbs to 50,000 ft and holds it (altitude
+// error and climb rate through the elevator, with a slow trim once within 150 m so the hold does
+// not sit high like levelAt40k's). Over the last 30 s of 240 it must be level: altitude within
+// ±500 ft, vertical speed within ±300 fpm, Mach above 0.9, under the 9 g limit, below the model's
+// stall AoA. It still gains speed up there (~Mach 2 at 240 s): that is the 0143 thrust gap, not
+// what this card measures (flown here from Mach 0.9 it also holds 50,000 ft, settled by ~300 s).
+describe('F-16C ceiling vs the USAF fact sheet ("above 50,000 feet")', () => {
+  it('clean, full afterburner, 12 t: climbs from 40,000 ft at Mach 1.4 and holds 50,000 ft level for 30 s (±500 ft, ±300 fpm, Mach > 0.9, < 9 g)', () => {
+    const alt0 = 40000 / M_TO_FT, target = 50000 / M_TO_FT;
+    const air = airAt(alt0);
+    const keas = (1.4 * air.speedOfSoundMps * Math.sqrt(air.sigma)) / KTS_TO_MPS;
+    const b = makeBody(f16, { kts: keas, altM: alt0, throttle: 1, gearDown: false });
+    const g = loadFactorMeter();
+    let trim = 2, maxDevFt = 0, maxVs = 0, minMach = Infinity, maxG = 0, maxAoa = 0, finite = true;
+    fly(b, f16, 240, (x, dt) => {
+      const { pitchDeg, bankRightDeg } = attitude(x);
+      const err = target - x.pos.y;
+      if (Math.abs(err) < 150) trim += err * 0.0005 * dt;
+      x.pitchCmd = Math.max(-5, Math.min(10, err * 0.01 - vsFpm(x) * 0.0005 + trim));
+      x.elevInput = elevatorForPitch(x.pitchCmd, pitchDeg, x.angVel.x);
+      x.aileronInput = aileronForBank(0, bankRightDeg, -x.angVel.z);
+      const n = g(x, dt);
+      if (x.t > 0) {
+        finite &&= [x.pos.y, x.vel.x, x.vel.y, x.vel.z, x.quat.w, x.mach, x.aoaDeg].every(Number.isFinite);
+        maxG = Math.max(maxG, n);
+        maxAoa = Math.max(maxAoa, Math.abs(x.aoaDeg));
+      }
+      if (x.t >= 210) {
+        maxDevFt = Math.max(maxDevFt, Math.abs(x.pos.y - target) * M_TO_FT);
+        maxVs = Math.max(maxVs, Math.abs(vsFpm(x)));
+        minMach = Math.min(minMach, x.mach);
+      }
+    });
+    expect(finite).toBe(true);
+    expect(maxDevFt).toBeLessThanOrEqual(500);
+    expect(maxVs).toBeLessThanOrEqual(300);
+    expect(minMach).toBeGreaterThan(0.9);
+    expect(maxG).toBeLessThan(9);
+    expect(maxAoa).toBeLessThan(stallAoaDeg(f16, 0));
+  });
+});
+
 // Ticket 0133: the USAF fact sheet lists "Mach 2 at altitude". Clean, full afterburner, held
 // level at 40,000 ft from 250 KEAS (Mach 0.88, so it must push through the drag peak near Mach
 // 1.1), the speed it settles to should be the Mach 2 class (1.8-2.1; open data gives no tighter
