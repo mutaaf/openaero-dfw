@@ -1,12 +1,12 @@
 ---
 id: 0235
 title: Runway distance-remaining signs beside the runway, readable on the rollout
-status: ready
+status: shipped
 priority: P2
 size: M
 lens: authenticity
 created: 2026-11-30
-pr:
+pr: 364
 ---
 
 ## Why
@@ -17,11 +17,17 @@ are exactly where a player wants one. AC 150/5345-44H lists the L-858B runway di
 a black background (https://www.faa.gov/documentLibrary/media/advisory_circular/150-5345-44H/150_5345_44h.pdf; the
 current edition is 44L, https://www.faa.gov/airports/resources/advisory_circulars/index.cfm/go/document.current/documentnumber/150_5345-44).
 
-## Blocker (Scout, 2026-11-30)
-A web search did not return the placement rule (the 1,000 ft interval, which side, the distance from the edge, and which
-runways are required to have them: AC 150/5340-18, chapter 2). Do not promote until the Builder or Scout has read that
-chapter and written the spacing, the offset from the runway edge and the page into this ticket. Whether KDFW's signs follow
-the standard is unchecked; say "standard layout", not "KDFW's signs", unless a survey says so.
+## Source (Builder, 2026-12-03; was the Blocker)
+Read in full: FAA AC 150/5340-18H, Standards for Airport Sign Systems (2024-09-30; cancels 18G), chapter 2, pp. 2-1 to 2-3
+(https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC-150-5340-18H-Airport-Signs.pdf):
+- 2.2.1: along the side(s) of the runway, white numeral on black, distance remaining in increments of 1,000 ft.
+- 2.3.1: preferred method, double-faced signs on one side, the left as viewed from the most often used direction. On a
+  runway that is not a whole number of thousands, add half the excess to each sign's distance from each end (6,500 ft:
+  the last sign each way 1,250 ft from the end); ±50 ft tolerance, never closer than 1,000 ft to the end.
+- 2.1: install on runways with frequent turbojet operations. 2.4: lit whenever the edge lights are.
+- Table 2-1, size 4: 48 in panel, 40 in legend, at most 60 in tall installed, near side 50-75 ft from the pavement edge.
+The most-used direction is not surveyed per field: the left of the le (first-listed) end is used. KADS 16/34 is 7,198 ft,
+not 3,000 ft (published 7,203; 7,198 between the surveyed ends, which the layout uses): the unit card tests KADS and a synthetic 3,000 ft runway.
 
 ## What
 Per runway end, at each 1,000 ft of remaining length (rounded as the standard says), a sign on the left of the landing
@@ -37,6 +43,14 @@ src/world/ (or runwayLights.js's chunk), tests/unit for the layout.
 
 ## Test plan
 tests/unit layout card; e2e smoke unchanged; one rollout screenshot day and night.
+
+## Shipped (Builder, 2026-12-03)
+- Side: the AC's preferred method puts all signs on one side, the left of the most-used direction; unsurveyed here, so the
+  left of the le end (on KDFW 35C's takeoff they stand on the right). Not the "left of each landing direction" above.
+- One draw call (one merged mesh, not an InstancedMesh), lazy in runwayLights.js's chunk; boot unchanged but for hash noise.
+- Unlit material: the legend reads the same by day and night; not switched with the edge lights (AC 2.4).
+- Phone, honestly: at 390x844 portrait the sign is ~3-10 px at 100 m and sits by the altitude tape, so it is not readable
+  until nearly abeam. That box stays unticked; a player-facing cue (coach/card line, "1,000 to go" callout) is a later ticket.
 
 ## Out of scope
 Taxiway and hold-short signs, mandatory instruction signs, any speech/callout ("1,000 remaining": a later ticket).
