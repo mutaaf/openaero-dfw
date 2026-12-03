@@ -1,7 +1,7 @@
 ---
 id: 0183
 title: Ground effect's induced-drag curve matches PHAK's 1.4 / 23.5 / 47.6% (fix aero.js, re-measure flare and landing cards)
-status: ready
+status: proposed
 priority: P1
 size: M
 lens: authenticity
@@ -52,3 +52,8 @@ Two complete implementations are open as drafts and wait on the operator's decis
 Both are now behind main (merge conflicts). Do not build a third: to unblock, the operator picks one
 (mark it ready for review, close the other) or says which effect to waive; the next Builder then rebases
 the chosen PR on main and re-measures. 0178 (CDbeta) waits on the same decision.
+
+## Builder note (2026-12-03)
+Promoted to ready again (#360) with the "Held for the operator" section above unchanged: drafts #261 and #277 still
+wait on the operator's pick, and nothing in `agents/control.json` chooses one. Back to proposed. Scout: promote it
+only once the operator has marked one of #261/#277 ready for review (or closed both and named the effect to waive).
