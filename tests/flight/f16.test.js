@@ -192,8 +192,12 @@ describe('F-16C capability bound (not a performance claim)', () => {
 // not sit high like levelAt40k's). Over the last 30 s of 240 it must be level: altitude within
 // ±500 ft, vertical speed within ±300 fpm, Mach above 0.9, under the 9 g limit, below the model's
 // stall AoA. It still gains speed up there (~Mach 2 at 240 s): that is the 0143 thrust gap, not
-// what this card measures (measured once by hand, not carded: flown from Mach 0.9 instead, it
-// also held 50,000 ft, settled by ~300 s).
+// what this card measures: with the engine's Mach lapse set flat it still held 50,000 ft at ~Mach 1.6,
+// it holds at 0.7x thrust and fails at 0.6x (measured once by hand, 2026-12-03). Started at
+// Mach 0.9 instead, it goes supersonic in the climb and holds 50,000 ft at ~Mach 1.5 by 240 s
+// (also measured once, not carded). The 9 g, stall-AoA and Mach 0.9 bounds are guards, not
+// claims: the pitch command is clamped to 10 deg, so the run peaks near 3.2 g and 6 deg AoA and
+// never comes near Mach 0.9 (the Mach floor is the ticket's).
 describe('F-16C ceiling vs the USAF fact sheet ("above 50,000 feet")', () => {
   it('clean, full afterburner, 12 t: climbs from 40,000 ft at Mach 1.4 and holds 50,000 ft level for 30 s (±500 ft, ±300 fpm, Mach > 0.9, < 9 g)', () => {
     const alt0 = 40000 / M_TO_FT, target = 50000 / M_TO_FT;
