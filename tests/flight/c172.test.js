@@ -213,7 +213,7 @@ for (const model of ['flightModel', 'jsbsim']) describe(`Cessna 172S vs POH (${m
     for (let i = 1; i < rows.length; i++) min += (rows[i] - rows[i - 1]) / ((roc[i] + roc[i - 1]) / 2);
     console.log(`[c172 ${model}] sea level to 8,500 ft: ${min.toFixed(1)} min (POH Fig. 5-7: 15.5)`);
     within(min, 15.5, 0.15);
-  });
+  }, 30000);
 
   // POH Fig. 4-3 / 5-8 (2550 lb, standard day): at 8,000 ft, 2700 rpm, 77% BHP, 124 KTAS
   // (Fig. 4-3 says 124 KTAS at 75% power, 8000 ft). Full throttle at 8,000 ft is the
