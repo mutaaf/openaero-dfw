@@ -23,6 +23,7 @@ import { createBuffet } from './buffet.js';
 import { createFuel } from './fuel.js';
 import { ROAD_START, LOAD_M } from './world/serviceRoad.js';
 import { nightUniforms } from './nightGround.js'; // landingLight.js imports it too: no new boot export
+import { createRunwaySigns } from './runwaySigns.js';
 // The touchdown's chirp and tyre smoke (0147), and with it the stall buffet's shake and rumble (0079)
 // the Cessna's fuel (0162) and the ambient traffic (0080): all hook the scene the touchdown group is added to (main.js
 // scene.add), so boot pays nothing for them (its 201 kB line had no room for even a constructor call).
@@ -286,11 +287,21 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     group.add(points);
     fields.push({ points, g, pos, kind, n });
   }
+  // The distance-remaining signs (0235): scenery by day and night, so beside the lights' group (which hides
+  // by day), added to the scene the lights join; a canvas atlas, so only in a page (not Node tests).
+  let signs = null;
+  group.addEventListener('added', () => {
+    if (signs || !globalThis.document) return;
+    signs = createRunwaySigns({ runways, heightAt });
+    group.parent.add(signs.mesh);
+  });
   const api = {
     points: group,
     count: all.length,
+    get signs() { return signs?.count ?? 0; },
     // Re-seat on the terrain once the elevation grid arrives.
     reseat() {
+      signs?.reseat();
       for (const { g, pos, kind, n } of fields) {
         for (let i = 0; i < n; i++) pos[i * 3 + 1] = heightAt(pos[i * 3], pos[i * 3 + 2]) + (onMast(kind[i]) ? 1.5 : 0.4);
         g.attributes.position.needsUpdate = true;
