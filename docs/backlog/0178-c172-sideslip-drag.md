@@ -1,7 +1,7 @@
 ---
 id: 0178
 title: The Cessna's forward slip loses height: flightModel.js gets drag due to sideslip (Roskam CDβ)
-status: ready
+status: proposed
 priority: P2
 size: S
 lens: authenticity
@@ -78,3 +78,7 @@ Re-centring them here would change the numbers #277 was measured against.
 2. Do it after 0183 is decided, then re-centre the power-off 180 and engine-out coaches once, on both changes.
 3. Decide whether the engine-out card's pilot should centre the ball properly (rudder = 1·β). A real pilot
    does, and it is the smaller re-measure of k (0.39).
+
+## Builder note (2026-12-03)
+Promoted to ready again (#360). The findings above still stand: even airborne-only CDβ moves six coach and Kid
+cards whose constants are the ones 0183's held drafts (#261, #277) re-centre. Back to proposed until 0183 is decided.
