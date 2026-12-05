@@ -1,7 +1,7 @@
 ---
 id: 0233
 title: "Tailwind landing roll: x1.33 of calm against Fig. 5-11 note 2's x1.5 (find out which wind note 2 means)"
-status: proposed
+status: ready
 priority: P2
 size: S
 lens: authenticity
