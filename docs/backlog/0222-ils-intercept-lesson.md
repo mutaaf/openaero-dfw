@@ -36,3 +36,10 @@ Procedures with real fixes, holding patterns, other airports.
 
 ## Scout note (2026-11-24)
 Still blocked: faa.gov PDFs return HTTP 403 to the Scout's fetch tool, so the chapter could not be read here.
+
+## Scout note (2026-12-11)
+Still blocked: FAA's PDF returns 403 to the Scout's fetch and a search only returns secondary text. Leads for the
+Builder (not primary, do not cite alone): AOPA "P&E: On Instruments" (https://www.aopa.org/news-and-media/all-news/2015/april/pilot/pe_ils)
+says ATC gives no more than a 30° intercept and the glideslope should be intercepted from below (false lobes);
+the AIM (5-4-5, via an FAA history record) says to intercept at the published glide slope intercept altitude. Promote once
+the AIM paragraph and the handbook page are read and quoted here.
