@@ -18,7 +18,7 @@ import {
 import { MISSIONS, missionByKey, CROSSWIND_KEY, groupMissions, missionSun } from './missions.js';
 import { missionFromLink, terrainOnly, stripDeepLink, fdmFromLink } from './deeplink.js';
 import { gradeLanding, recordBest, driftAngleDeg, bestGrades, createBounceTracker, stepBounce, capBounced, recontactCrash, BOUNCE_MIN_S, GRADE_COLOURS } from './landing.js';
-import { coachText, createCoach, stepCoach, coachSeen, markCoachSeen, BOUNCE_HIGH_FT } from './coach.js';
+import { createCoach, coachSeen, markCoachSeen, BOUNCE_HIGH_FT } from './coachPrefs.js';
 import { createTutor, tutorOn, setTutorOn } from './tutorPrefs.js';
 import {
   localizerInterceptDeg, bankCommandForHeading, aileronForBank, glidepathGammaDeg,
@@ -44,7 +44,6 @@ import {
 } from './assists.js';
 import { keys, pilotTargets, stickFromPoint, combineTargets, throttleFromPoint, trimDirection, touchGroundRudder, tillerShare, keyCode } from './input.js';
 import { trimStep, trimSpeedKts, clampTrim, takeoffTrimAoaDeg } from './trim.js';
-import { createAudio } from './audio.js';
 import { createWakeLock } from './wakeLock.js';
 import { TIME_MODES, sunPreset, sunDirection, skyForSun, defaultTimeMode } from './sun.js';
 import { nightUniforms, cityLightsFor, setCityLights } from './nightGround.js';
@@ -275,7 +274,14 @@ const caption = createCaption((t) => {
   captionEl.classList.toggle('hidden', !t);
 });
 const sayCaption = (t, queued) => caption.say(sim.assist === 'pilot' ? captionWords(t) : plainCaption(captionWords(t)), performance.now() / 1000, queued);
-const audio = createAudio(sim, updateAudioButton, sayCaption);
+// Sound (audio.js) is a lazy chunk fetched at boot (0243): nothing plays before a tap anyway. A tap that comes
+// before it (a slow phone) makes the AudioContext then, inside the gesture as iOS asks, and the chunk starts on it.
+let audio = null, tapCtx = null;
+import('./audio.js').then((m) => { audio = m.createAudio(sim, updateAudioButton, sayCaption); if (tapCtx) audio.init(tapCtx); }).catch(console.warn);
+function initAudio() {
+  if (audio) audio.init();
+  else try { tapCtx ||= new (window.AudioContext || window.webkitAudioContext)(); } catch { /* no Web Audio: silent */ }
+}
 
 function updateAudioButton() {
   const txt = byId('txtAudioState');
@@ -288,7 +294,7 @@ function updateAudioButton() {
     txt.textContent = 'OFF';
     txt.className = 'text-amber-400 font-bold';
     btn.classList.remove('active');
-    audio.mute();
+    audio?.mute();
   }
 }
 
@@ -429,7 +435,7 @@ function buildRunways() {
     runwayLights = createRunwayLights({ runways: RUNWAYS_GEOM, endById: runwayEndById, heightAt: ground.heightAt, reducedMotion });
     scene.add(runwayLights.points);
     scene.add((landingLight = createLandingLight(sim, () => aircraftRoot, ground.heightAt)).group); // the landing light (0076)
-    scene.add((tdFeel = createTouchdownFeel(sim, () => aircraftRoot, audio, reducedMotion)).group);
+    scene.add((tdFeel = createTouchdownFeel(sim, () => aircraftRoot, { get ctx() { return audio?.ctx; } }, reducedMotion)).group);
   }).catch(console.warn); // the failed import names its chunk
   // A wind cone by every runway end's touchdown zone, in its field's METAR wind (0027).
   import('./windsock.js').then(({ createWindsocks }) => {
@@ -874,7 +880,7 @@ function checkStabilizedGate() {
   // HUD lines, 3 items each, built here so drawing them allocates nothing.
   sim.gateLines = [0, 3].map((i) => gate.failing.slice(i, i + 3).join(' · '));
   sim.gateShownUntil = sim.simTime + 6;
-  if (!gate.stable) audio.callout('unstabilized, go around');
+  if (!gate.stable) audio?.callout('unstabilized, go around');
 }
 
 // --- Go-around drill (ticket 0047, goAround.js) -------------------------------------
@@ -928,17 +934,19 @@ function drillCard(result, place) {
   showResults(result, best, place, null);
 }
 
-// The drills' lazy chunks: `lib` if already here, else fetched with `load`; `arm` sets the drill
+// The drills' lazy chunks: `lib` if already here, else fetched by its name in drills.js (0243: the loaders'
+// own lazy chunk, so the boot chunk holds one import() for them all); `arm` sets the drill
 // up only if its mission is still the one loaded (another may have been picked meanwhile).
-function loadDrill(mission, lib, load, arm) {
+const drills = () => import('./drills.js');
+function loadDrill(mission, lib, name, arm) {
   const go = (m) => { if (sim.loadedMission === mission) arm(m); };
   if (lib) go(lib);
-  else load().then(go).catch(console.warn); // the failed import names its chunk
+  else drills().then((d) => d[name]()).then(go).catch(console.warn); // the failed import names its chunk
 }
 
 function startGoAroundDrill(mission) {
   sim.goAround = null;
-  if (mission.goAround) loadDrill(mission, goAroundLib, () => import('./goAround.js'), (lib) => {
+  if (mission.goAround) loadDrill(mission, goAroundLib, 'goAround', (lib) => {
     goAroundLib = lib;
     sim.goAround = lib.createGoAround();
     sim.goAround.end = runwayEnd(mission.airport, mission.rwy);
@@ -1010,7 +1018,7 @@ function checkRto() {
 let wsLib = null;
 function checkWindshear(dt) {
   const ev = sim.windshear && wsLib.shearLive(sim.windshear) && wsLib.shearStep(sim.windshear, sim, dt);
-  if (ev === 'warning') audio.callout('windshear, windshear, windshear');
+  if (ev === 'warning') audio?.callout('windshear, windshear, windshear');
   // The escape is flown by hand (the training aid's manual one): ILS AUTO stays off until out of it.
   if (sim.windshear?.phase === 'warning') { sim.apMaster = false; sim.apApproach = false; }
   if (ev !== 'clear' && ev !== 'failed') return;
@@ -1175,39 +1183,39 @@ function startDrills(mission) {
   sim.dh = null;
   sim.engineFailed = !!mission.deadStick;
   drillCoach = !!(mission.stallDrill || mission.deadStick || mission.pattern || mission.engineOutFt || mission.rto || mission.steepTurns || mission.upset || mission.wake || mission.slowFlight || mission.emergencyDescent || mission.shortField || mission.noFlap || mission.softField || mission.shortTakeoff || mission.wingLow || mission.xwTakeoff || mission.aroundPoint || mission.rectCourse || mission.sTurns);
-  if (mission.shortField) loadDrill(mission, sfdLib, () => import('./shortField.js'), (lib) => { sfdLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.shortField = lib.createShortField(runwayEnd(mission.airport, mission.rwy), mission.tailwind); refreshWeather(); } });
-  if (mission.noFlap) loadDrill(mission, nfLib, () => import('./noFlap.js'), (lib) => { nfLib = lib; if (sim.aircraftKey === mission.aircraft) sim.noFlap = lib.createNoFlap(runwayEnd(mission.airport, mission.rwy)); });
+  if (mission.shortField) loadDrill(mission, sfdLib, 'shortField', (lib) => { sfdLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.shortField = lib.createShortField(runwayEnd(mission.airport, mission.rwy), mission.tailwind); refreshWeather(); } });
+  if (mission.noFlap) loadDrill(mission, nfLib, 'noFlap', (lib) => { nfLib = lib; if (sim.aircraftKey === mission.aircraft) sim.noFlap = lib.createNoFlap(runwayEnd(mission.airport, mission.rwy)); });
   // The wing-low lesson (0188): its wind is currentWeather()'s while it flies (the live METAR's when it suits, else its scenario's).
-  if (mission.wingLow) loadDrill(mission, wlLib, () => import('./wingLow.js'), (lib) => { wlLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.wingLow = lib.createWingLow(runwayEnd(mission.airport, mission.rwy)); refreshWeather(); } });
+  if (mission.wingLow) loadDrill(mission, wlLib, 'wingLow', (lib) => { wlLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.wingLow = lib.createWingLow(runwayEnd(mission.airport, mission.rwy)); refreshWeather(); } });
   // The crosswind takeoff (0220): the wing-low lesson's wind, currentWeather()'s while it flies.
-  if (mission.xwTakeoff) loadDrill(mission, xtLib, () => import('./xwTakeoff.js'), (lib) => { xtLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.xwTakeoff = lib.createXwTakeoff(runwayEnd(mission.airport, mission.rwy)); refreshWeather(); } });
-  if (mission.softField) loadDrill(mission, sfoLib, () => import('./softField.js'), (lib) => { sfoLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.softField = lib.createSoftField(runwayEnd(mission.airport, mission.rwy)); sim.surfaceMu = lib.SURFACE_MU; } });
+  if (mission.xwTakeoff) loadDrill(mission, xtLib, 'xwTakeoff', (lib) => { xtLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.xwTakeoff = lib.createXwTakeoff(runwayEnd(mission.airport, mission.rwy)); refreshWeather(); } });
+  if (mission.softField) loadDrill(mission, sfoLib, 'softField', (lib) => { sfoLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.softField = lib.createSoftField(runwayEnd(mission.airport, mission.rwy)); sim.surfaceMu = lib.SURFACE_MU; } });
   // The short-field takeoff (0225): the brakes held from the spawn (POH Section 4: brakes, full throttle, release).
-  if (mission.shortTakeoff) loadDrill(mission, stoLib, () => import('./shortTakeoff.js'), (lib) => { stoLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.shortTakeoff = lib.createShortTakeoff(runwayEnd(mission.airport, mission.rwy), mission.hot); sim.brakesOn = true; refreshWeather(); } });
-  if (mission.wake) loadDrill(mission, wakeLib, () => import('./wake.js'), (lib) => { wakeLib = lib; if (sim.aircraftKey === mission.aircraft) sim.wake = lib.createWake(runwayEnd(mission.airport, mission.rwy)); });
-  if (mission.upset) loadDrill(mission, upLib, () => import('./upset.js'), (lib) => { upLib = lib; sim.upset = lib.createUpset(mission.upset); });
-  if (mission.slowFlight) loadDrill(mission, sfLib, () => import('./slowFlight.js'), (lib) => { sfLib = lib; if (sim.aircraftKey === mission.aircraft) sim.slowFlight = lib.createSlowFlight(); });
-  if (mission.emergencyDescent) loadDrill(mission, edLib, () => import('./emergencyDescent.js'), (lib) => { edLib = lib; if (sim.aircraftKey === mission.aircraft) sim.emergencyDescent = lib.createEmergencyDescent(); });
-  if (mission.steepTurns) loadDrill(mission, stLib, () => import('./steepTurns.js'), (lib) => { stLib = lib; sim.steepTurns = lib.createSteepTurns(); });
+  if (mission.shortTakeoff) loadDrill(mission, stoLib, 'shortTakeoff', (lib) => { stoLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.shortTakeoff = lib.createShortTakeoff(runwayEnd(mission.airport, mission.rwy), mission.hot); sim.brakesOn = true; refreshWeather(); } });
+  if (mission.wake) loadDrill(mission, wakeLib, 'wake', (lib) => { wakeLib = lib; if (sim.aircraftKey === mission.aircraft) sim.wake = lib.createWake(runwayEnd(mission.airport, mission.rwy)); });
+  if (mission.upset) loadDrill(mission, upLib, 'upset', (lib) => { upLib = lib; sim.upset = lib.createUpset(mission.upset); });
+  if (mission.slowFlight) loadDrill(mission, sfLib, 'slowFlight', (lib) => { sfLib = lib; if (sim.aircraftKey === mission.aircraft) sim.slowFlight = lib.createSlowFlight(); });
+  if (mission.emergencyDescent) loadDrill(mission, edLib, 'emergencyDescent', (lib) => { edLib = lib; if (sim.aircraftKey === mission.aircraft) sim.emergencyDescent = lib.createEmergencyDescent(); });
+  if (mission.steepTurns) loadDrill(mission, stLib, 'steepTurns', (lib) => { stLib = lib; sim.steepTurns = lib.createSteepTurns(); });
   // Turns around a point (0211), the rectangular course (0223) and S-turns (0224): the scenario wind is currentWeather()'s while it flies; the poles go in the scene.
   const gk = mission.rectCourse ? 1 : mission.sTurns ? 2 : mission.aroundPoint ? 0 : -1;
-  if (gk >= 0) loadDrill(mission, grLibs[gk], () => (gk === 1 ? import('./rectCourse.js') : gk === 2 ? import('./sTurns.js') : import('./aroundPoint.js')), (lib) => { grLibs[gk] = lib; if (sim.aircraftKey === mission.aircraft) { grLib = lib; scene.add(grMarker = lib.makeMarker(sim.groundRef = lib.create(mission))); refreshWeather(); } });
+  if (gk >= 0) loadDrill(mission, grLibs[gk], (gk === 1 ? 'rectCourse' : gk === 2 ? 'sTurns' : 'aroundPoint'), (lib) => { grLibs[gk] = lib; if (sim.aircraftKey === mission.aircraft) { grLib = lib; scene.add(grMarker = lib.makeMarker(sim.groundRef = lib.create(mission))); refreshWeather(); } });
   // The stall drills: powerOnStall.js (0191) is the one chunk, the idle drill its `idle` (stallDrill.js, 0087): the same calls, the
   // power-on drill's plus its coach's powerOnPrompt (one import: each import() adds boot bytes to Vite's preload map).
-  if (mission.stallDrill) loadDrill(mission, stallRoot, () => import('./powerOnStall.js'), (lib) => { stallRoot = lib; stallLib = mission.powerOn ? lib : lib.idle; sim.stallDrill = stallLib.createStallDrill(); });
+  if (mission.stallDrill) loadDrill(mission, stallRoot, 'powerOnStall', (lib) => { stallRoot = lib; stallLib = mission.powerOn ? lib : lib.idle; sim.stallDrill = stallLib.createStallDrill(); });
   // The power-off 180 (0189): power180.js stands in for deadStick.js (the same calls; the import is the module map's after the first).
-  if (mission.deadStick) loadDrill(mission, null, () => (mission.power180 ? import('./power180.js') : import('./deadStick.js')), (lib) => { deadLib = lib; sim.deadStick = lib.createDeadStick(sim.simTime); });
-  if (mission.pattern) loadDrill(mission, patLib, () => import('./pattern.js'), (lib) => { patLib = lib; sim.pattern = lib.createPattern(mission); });
-  if (mission.engineOutFt) loadDrill(mission, eoLib, () => import('./engineOut.js'), (lib) => { eoLib = lib; if (sim.aircraftKey === mission.aircraft) sim.engineOut = lib.createEngineOut(mission); });
-  if (mission.rto) loadDrill(mission, rtoLib, () => import('./rto.js'), (lib) => { rtoLib = lib; if (sim.aircraftKey === mission.aircraft) sim.rto = lib.createRto(); });
+  if (mission.deadStick) loadDrill(mission, null, (mission.power180 ? 'power180' : 'deadStick'), (lib) => { deadLib = lib; sim.deadStick = lib.createDeadStick(sim.simTime); });
+  if (mission.pattern) loadDrill(mission, patLib, 'pattern', (lib) => { patLib = lib; sim.pattern = lib.createPattern(mission); });
+  if (mission.engineOutFt) loadDrill(mission, eoLib, 'engineOut', (lib) => { eoLib = lib; if (sim.aircraftKey === mission.aircraft) sim.engineOut = lib.createEngineOut(mission); });
+  if (mission.rto) loadDrill(mission, rtoLib, 'rto', (lib) => { rtoLib = lib; if (sim.aircraftKey === mission.aircraft) sim.rto = lib.createRto(); });
   // The takeoff mission's coach (0093), behind the coach checkbox; its drills have their own.
   sim.toCoach = null;
-  if (mission.kind === 'takeoff' && !drillCoach) loadDrill(mission, null, () => import('./takeoffCoach.js'), (lib) => { sim.toCoach = lib.createTakeoffCoach(sim.aircraftKey, sim.spec); });
-  if (mission.windshear) loadDrill(mission, wsLib, () => import('./windshear.js'), (lib) => { wsLib = lib; if (sim.aircraftKey === mission.aircraft) { const d = courseVector(runwayEnd(mission.airport, mission.rwy).hdgT); sim.windshear = lib.createShear(d.x, d.z); } });
+  if (mission.kind === 'takeoff' && !drillCoach) loadDrill(mission, null, 'takeoffCoach', (lib) => { sim.toCoach = lib.createTakeoffCoach(sim.aircraftKey, sim.spec); });
+  if (mission.windshear) loadDrill(mission, wsLib, 'windshear', (lib) => { wsLib = lib; if (sim.aircraftKey === mission.aircraft) { const d = courseVector(runwayEnd(mission.airport, mission.rwy).hdgT); sim.windshear = lib.createShear(d.x, d.z); } });
   // The low-ceiling ILS (0092, lowIfr.js): its scripted weather is currentWeather()'s while sim.dh
   // is set; the first time, the chunk comes after the spawn, so spawn again in its weather (behind the start
   // screen, or in a flight's first seconds: never under a flight already flown).
-  if (mission.lowIfr) loadDrill(mission, ifrLib, () => import('./lowIfr.js'), (lib) => { const late = !ifrLib; ifrLib = lib; sim.dh = lib.createDh(); if (late && (!detailedModelsArmed || sim.airborneTime < 3)) loadScenario(sim.missionKey, sim.missionKey.startsWith('debug_') && mission); });
+  if (mission.lowIfr) loadDrill(mission, ifrLib, 'lowIfr', (lib) => { const late = !ifrLib; ifrLib = lib; sim.dh = lib.createDh(); if (late && (!detailedModelsArmed || sim.airborneTime < 3)) loadScenario(sim.missionKey, sim.missionKey.startsWith('debug_') && mission); });
 }
 
 // --- Landing grade ---------------------------------------------------------------
@@ -1384,6 +1392,9 @@ byId('btnKeepRolling').addEventListener('click', () => {
 // Enabled for this page from the modal's checkbox (ticked on a first visit); runs only on
 // the default final and finishes at touchdown, where the results card takes over.
 const coach = createCoach();
+// The coach's words and state machine (coach.js) are a lazy chunk fetched at boot (0243), here long before Fly.
+let coachLib = null;
+import('./coach.js').then((m) => (coachLib = m)).catch(console.warn);
 let coachEnabled = false;
 let coachShown = undefined; // prompt key on screen, to touch the DOM only on change
 let slowWordsShown = 0; // slowFlight.js slowWordsRev at the last render
@@ -1604,7 +1615,7 @@ function updateCoach(dt) {
     r.reverserPos = sim.reverserPos ?? 0;
     r.braking = sim.brakesOn || sim.autobrakeActive;
     if (sim.toCoach || (sim.xwTakeoff && !xtLib.xwTakeoffDone(sim.xwTakeoff)) || (sim.shortTakeoff && !stoLib.shortTakeoffDone(sim.shortTakeoff))) coach.flown = false; // a hop on the rotation is not a landing (0093; 0220's skip)
-    stepCoach(coach, coachInput, dt);
+    coachLib?.stepCoach(coach, coachInput, dt);
     if (coach.done) coachDoneS += dt;
     // After the landing the rollout prompts run to the stop; "Stopped" then fades.
     prompt = coach.prompt === 'stopped' && coachDoneS > COACH_DONE_SHOW_S + 20 ? null : coach.prompt;
@@ -1633,7 +1644,7 @@ function updateCoach(dt) {
     byId('txtCoach').textContent = text;
     placeCoach();
     // The GPWS callouts own the last 100 ft; the tutor speaks above them.
-    if (sim.aglFt > 100 || caption === 'rollout') audio.teach(text);
+    if (sim.aglFt > 100 || caption === 'rollout') audio?.teach(text);
     return;
   }
   coachVals.targetKts = Math.round(coachKts());
@@ -1641,11 +1652,11 @@ function updateCoach(dt) {
   coachVals.flapsDeg = prompt === 'gaFlaps' ? detents[Math.max(0, sim.goAround.callFlaps - 1)] : detents[lessonFlaps()];
   coachVals.touch = touchOnly;
   const text = prompt === 'done' && sim.autobrakeActive ? 'Touchdown! The autobrake is stopping you'
-    : prompt === 'done' && sim.shortField ? coachText(touchOnly ? 'sfDoneTouch' : 'sfDone') : coachText(prompt, coachVals);
+    : prompt === 'done' && sim.shortField ? coachLib?.coachText(touchOnly ? 'sfDoneTouch' : 'sfDone') : coachLib?.coachText(prompt, coachVals) ?? '';
   byId('txtCoach').textContent = text;
   placeCoach();
   // Spoken too when sound is on; the GPWS callouts own the last 100 ft (not a takeoff's first 100, 0093).
-  if (sim.aglFt > 100 || sim.onGround || sim.toCoach) audio.teach(text);
+  if (sim.aglFt > 100 || sim.onGround || sim.toCoach) audio?.teach(text);
   if (!coachMarked) {
     coachMarked = true;
     try { markCoachSeen(window.localStorage); } catch { /* storage unavailable */ }
@@ -1967,7 +1978,7 @@ function step6DofPhysics(dt) {
   updatePapi();
   checkStabilizedGate();
   const clr = towerLib?.towerStep(sim); // the tower's landing clearance (0145, tower.js): once per final
-  if (clr) { caption.say(clr.text, performance.now() / 1000, true, clr.holdS); audio.takeoffCall(clr.speech); } // now, not behind queued coach lines
+  if (clr) { caption.say(clr.text, performance.now() / 1000, true, clr.holdS); audio?.takeoffCall(clr.speech); } // now, not behind queued coach lines
   checkGoAround();
   checkStallDrill(dt);
   if (sim.engineOut && eoLib.engineOutStep(sim.engineOut, sim)) sim.engineFailed = true;
@@ -1988,7 +1999,7 @@ function step6DofPhysics(dt) {
   checkShortTakeoff(dt);
   checkXwTakeoff(dt);
   if (sim.dh) { // the low-ceiling ILS (0092): its decision height, and the cloud the camera is in
-    if (ifrLib.dhStep(sim.dh, sim)) audio.callout('minimums');
+    if (ifrLib.dhStep(sim.dh, sim)) audio?.callout('minimums');
     if (sim.activeEnd) scene.fog.density = ifrLib.cloudFog((camera.position.y - sim.activeEnd.thrY) * M_TO_FT);
   }
   checkTouchdown(dt);
@@ -2006,7 +2017,7 @@ function checkTakeoffCallouts() {
   sim.takeoffCalloutIdx = i;
   sim.takeoffCalls.push(TAKEOFF_CALLOUTS[i]);
   sim.takeoffCallShownUntil = sim.simTime + 2.5;
-  audio.takeoffCall(TAKEOFF_CALLOUTS[i]);
+  audio?.takeoffCall(TAKEOFF_CALLOUTS[i]);
 }
 
 function integrateSubStep(dt) {
@@ -2177,13 +2188,13 @@ function integrateSubStep(dt) {
   const bannerText = fire ? (kid ? 'ENGINE FIRE' : 'ENGINE FIRE — IDLE, BRAKES') : shear ? (kid ? 'WINDSHEAR' : 'WINDSHEAR — MAX THRUST, PITCH 15°') : gearWarning ? 'TOO LOW — GEAR' : 'PULL UP — TERRAIN AHEAD';
   if (banner.textContent !== bannerText) banner.textContent = bannerText;
   // Spoken once per descent below 500 ft (GPWS mode 4A).
-  if (gearWarning && !sim.gearWarned) { sim.gearWarned = true; audio.callout('too low, gear'); }
+  if (gearWarning && !sim.gearWarned) { sim.gearWarned = true; audio?.callout('too low, gear'); }
   else if (!gearWarning && sim.raFt > 600) sim.gearWarned = false;
   // Overspeed (0127): past VMO / VNE or the flaps' placard, one "overspeed" (caption + voice) and
   // the IAS box flashes amber; a warning only, nothing breaks. Kid has no limit to keep.
   sim.speedLimitKts = kid ? null : speedLimitKts(spec, sim.flapDeg ?? 0);
   const over = overspeedStep(sim.overspeed, sim.iasKts, sim.speedLimitKts);
-  if (over && !sim.overspeed) audio.callout('overspeed');
+  if (over && !sim.overspeed) audio?.callout('overspeed');
   sim.overspeed = over;
   // The low-speed band (0128): the 1 g stall speed for where the flaps are (in transit too). Kid
   // has none (its protection keeps it off the stall), nor the F-16 (fly-by-wire, no card for it).
@@ -3251,7 +3262,7 @@ byId('btnStartFlight').addEventListener('click', () => {
     detailedModelsArmed = true;
     attachDetailedModel(sim.aircraftKey);
   }
-  if (byId('chkAutoSound').checked) audio.init();
+  if (byId('chkAutoSound').checked) initAudio();
   applyCoachChoice();
   import('./atis.js').then((m) => m.showAtis(sim)).catch(() => {}); // the ATIS-style briefing (0030)
   import('./tower.js').then((m) => { towerLib = m; }).catch(() => {});
@@ -3408,7 +3419,7 @@ function setPaused(paused) {
   gfx.hidPaused = false;
   sim.paused = paused;
   if (!paused) tilt?.recentre(); // Resume: the phone as it is held now is level (0231)
-  audio.pause(paused);
+  audio?.pause(paused);
   byId('btnPause').textContent = sim.paused ? 'RESUME' : 'PAUSE';
   // Pause/Resume lives in the folded menu on phones: say so on the button that's always shown.
   const menuBtn = byId('btnMenu');
@@ -3765,7 +3776,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { keys[keyCode(e.code)] = false; });
 
 byId('btnAudio').addEventListener('click', () => {
-  if (!audio.ctx) audio.init();
+  if (!audio?.ctx) initAudio();
   else {
     sim.audioEnabled = !sim.audioEnabled;
     updateAudioButton();
@@ -3817,7 +3828,7 @@ function renderLoop(time) {
   renderHud();
   renderRadar();
   syncUI();
-  audio.update(!modalOpen());
+  audio?.update(!modalOpen());
   caption.update(performance.now() / 1000);
 }
 
@@ -3927,7 +3938,7 @@ window.openaeroDebug = () => {
     pixelRatio: resScale.ratio,
     paused: sim.paused,
     gfxLost: gfx.lost,
-    audio: audio.state,
+    audio: audio?.state ?? 'off',
     caption: caption.text,
     wakeLock: wakeLock.held,
     sun: { mode: TIME_MODES[sim.timeOfDayMode], elevationDeg: sun.elevationDeg },

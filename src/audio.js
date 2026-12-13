@@ -12,14 +12,15 @@ export function createAudio(sim, onStateChange, caption = () => {}) {
   let stallOsc = null, stallGain = null;
   let voice = null, session = null, roll = null; const v = { hz: 150, gain: 0.08, filterHz: 450 }; // a plain drone until (or if never) it loads // engineSound.js (0148, lazy)
 
-  function init() {
+  // ctx: an AudioContext main.js made inside a tap before this chunk arrived (0243), else one is made here.
+  function init(ctx) {
     if (audioCtx) {
       if (!sim.paused) pause(false); // paused (ticket 0032) stays silent until Resume
       return;
     }
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new Ctx();
+      audioCtx = ctx || new Ctx();
 
       // Engine jet turbine / propeller synthesis
       engineOsc = audioCtx.createOscillator();

@@ -117,7 +117,7 @@ adding aircraft or modes. Never claim something is "live" or "real" unless it is
    away a player's data; tolerate storage that throws (private mode). Photoreal keeps only
    our own bookkeeping: `openaero_g3dt_usage_v1` (lifetime root/reuse counts) and
    `openaero_g3dt_block_v1` (quota/forbidden back-off, no key, no Google content). The
-   first-flight coach remembers `openaero_coach_v1 = { v: 1, seen, at }` (`src/coach.js`);
+   first-flight coach remembers `openaero_coach_v1 = { v: 1, seen, at }` (`src/coachPrefs.js`);
    the autopilot tutor `openaero_tutor_v1 = { v: 1, on, at }` (`src/apTutor.js`); the assist
    level `openaero_assist_v1 = { v: 1, level, at }` (`src/assists.js`); the clean view
    `openaero_view_v1 = { v: 1, clean, at }` (`src/viewPrefs.js`); sound, camera, the last mission flown and phone tilt steering
@@ -226,7 +226,11 @@ src/ghost.js        the ghost of your best landing (0230, a lazy chunk fetched a
                     Options: Ghost ON/OFF (#ghostPicker; "none yet" with no track), openaero_prefs_v1.ghost. main.js calls update,
                     drawHud, reset (loadScenario) and debug (?debug snapshot's ghost). tests/unit/ghost.test.js, e2e ghost.spec.js
 src/coach.js        landing coach on every final (0073): gear, flaps, speed, centreline, PAPI,
-                    sink, flare/de-crab, then the rollout (pure state machine) + seen flag;
+                    sink, flare/de-crab, then the rollout (pure state machine); a lazy chunk fetched at boot (0243),
+                    main.js's coachLib?.stepCoach / coachText. Its boot half (the seen flag, createCoach, BOUNCE_HIGH_FT) is
+                    src/coachPrefs.js, re-exported here for the drills and tests (tests/unit/lazyBoot.test.js)
+src/drills.js       the drills' chunk loaders by name (0243): main.js loadDrill(mission, lib, 'shortField', arm) fetches this
+                    one lazy chunk, then the drill's, so the boot chunk holds one import() for ~24 drills
                     e2e specs import `test` from tests/e2e/fixtures.js (speech stubbed: silent)
 src/takeoffCoach.js the takeoff mission's coach (0093, lazy chunk loaded with the mission, behind the coach
                     checkbox; not on the RTO/engine-failure drills): full power, brakes off, centreline, rotate
@@ -955,7 +959,9 @@ src/input.js        keyboard state → control targets (keyCode, 0171: the code 
                     (< 40 kt) steers the nose wheel with the stick's sideways push (touch has no pedals, 0110);
                     touchGroundRudder: otherwise (thumb not steering, or above 40 kt) Pilot on touch gets
                     groundSteerRudder's centreline hold on the runway (0106)
-src/audio.js        Web Audio engine/wind/stall/GPWS chirps (starts on user gesture); the engine voice is
+src/audio.js        Web Audio engine/wind/stall/GPWS chirps (starts on user gesture); a lazy chunk fetched at boot (0243):
+                    main.js's audio?.x calls; a tap before it arrives makes the AudioContext in the gesture (initAudio,
+                    iOS) and init(ctx) starts on it; the engine voice is
                     src/engineSound.js (0148, lazy on init): the C172's prop rpm from prop76.xml's Cp(J) against the
                     IO-360's torque (2300 static, 2700 at 126 KTAS, 650 idle, windmilling dead), sounded at 4x the blade-pass
                     (two octaves up: phone speakers drop the 22-90 Hz blade-pass); a plain drone if the chunk never loads; jets by
@@ -1049,6 +1055,10 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-12-13 (0243): 197.43 kB, 3.57 kB of headroom bought back with no behaviour change: the landing coach's words and state
+machine (coach.js, −1.45 kB; its boot half is coachPrefs.js) and sound (audio.js, −1.2 kB) are lazy chunks fetched at boot, the
+drills' ~24 import()s are one in drills.js's chunk (−0.67 kB: each import() costs its hashed file name twice, which gzip cannot
+shrink), and Vite's modulepreload polyfill is off (−0.23 kB: it ran after the boot chunks had loaded). Spend it on features.
 2026-12-02 (0240): 200.97 kB (no boot JS for the feature: the first-visit class is a ~500 B inline script in index.html, set before
 the first paint, and the lazy dailyRow.js's returning(); a `bestGrades` import from the lazy chunk cost the entry +0.01 kB, so it is
 written out there. At 200.99 the entry tipped over the limit on hash names alone (a CSS edit changed the asset names it lists, ±0.01),

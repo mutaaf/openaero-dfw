@@ -5,16 +5,15 @@
 // passed in). Tested in tests/unit/coach.test.js. Inputs a caller doesn't have are left out
 // and their prompts never fire (the first-flight coach of 0008 needs only the first six).
 
-export const COACH_KEY = 'openaero_coach_v1';
 export const COACH_MISSION = 'kdfw_35c_final';
+// The parts main.js needs at boot (the stored seen flag, the coach's state, the bounce height) are coachPrefs.js's,
+// so the words and the state machine here are a lazy chunk (0243); they are re-exported for the drills and tests.
+export { COACH_KEY, BOUNCE_HIGH_FT, createCoach, coachSeen, markCoachSeen } from './coachPrefs.js';
 // A same-or-lower-rank prompt replaces the current one only after its condition has held
 // this long (debounce: a one-frame PAPI blip near a lamp boundary changes nothing).
 export const COACH_MIN_HOLD_S = 1.5;
 // After touchdown "Touchdown!" stays this long before the rollout prompts take over.
 export const COACH_DONE_HOLD_S = 2;
-// The FAA Airplane Flying Handbook saves only a slight bounce (power to cushion it); a severe
-// one is a go-around, and the Flight Safety Foundation puts "don't try to land" at ~5 ft.
-export const BOUNCE_HIGH_FT = 5;
 
 export const COACH_PROMPTS = {
   papi: 'Keep two white, two red on the PAPI',
@@ -146,8 +145,6 @@ export function rolloutTarget(r) {
   return null;
 }
 
-export const createCoach = () => ({ prompt: null, pending: null, pendingS: 0, flown: false, done: false, doneS: 0 });
-
 // Debounced change of the prompt: silence and escalation are immediate, anything else must
 // hold for COACH_MIN_HOLD_S.
 function settle(c, target, dt) {
@@ -184,17 +181,4 @@ export function stepCoach(c, s, dt) {
   else if (c.flown) { c.done = true; c.prompt = 'done'; c.doneS = 0; return c; }
   settle(c, coachTarget(s), dt);
   return c;
-}
-
-export function coachSeen(storage) {
-  try {
-    const data = JSON.parse(storage.getItem(COACH_KEY) || 'null');
-    return !!(data && data.v === 1 && data.seen === true);
-  } catch {
-    return false;
-  }
-}
-
-export function markCoachSeen(storage, now = Date.now()) {
-  try { storage.setItem(COACH_KEY, JSON.stringify({ v: 1, seen: true, at: now })); } catch { /* private mode */ }
 }
