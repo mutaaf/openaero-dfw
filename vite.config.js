@@ -82,6 +82,10 @@ export default defineConfig({
     outDir: 'dist/openaero',
     emptyOutDir: true,
     chunkSizeWarningLimit: 900,
+    // No modulepreload polyfill (0243, ~0.35 kB gz of boot): it ran inside the entry, after the boot chunks it would
+    // fetch had loaded, and only for browsers without <link rel="modulepreload"> (Safari before 17), where the lazy
+    // chunks' dependencies still load through their imports, one after another.
+    modulePreload: { polyfill: false },
   },
   test: {
     include: ['tests/unit/**/*.test.js', 'tests/flight/**/*.test.js'],

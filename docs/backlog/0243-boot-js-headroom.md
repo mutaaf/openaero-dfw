@@ -1,12 +1,12 @@
 ---
 id: 0243
 title: Boot JS sits at 200.98 of 201 kB: move 3 kB or more out of the entry so a feature stops tripping the budget
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: tech-health
 created: 2026-12-13
-pr:
+pr: 386
 ---
 
 ## Why
@@ -26,10 +26,10 @@ one import, text for drills that load their own words. Keep every export's behav
 e2e specs unchanged.
 
 ## Acceptance criteria
-- [ ] `node scripts/check-budget.mjs` reports boot JS ≤ 197.9 kB gz (3 kB of headroom) with the budget line in AGENTS.md left at 201
-- [ ] The PR body lists what moved and its size, and the first-paint e2e perf probe is not slower
-- [ ] No spec, flight card or unit test is edited to pass; `npm run check` green
-- [ ] Lazy chunks load after boot without a visible pop (first flight at 390x844 and 1280x720 screenshotted)
+- [x] `node scripts/check-budget.mjs` reports boot JS ≤ 197.9 kB gz (3 kB of headroom) with the budget line in AGENTS.md left at 201
+- [x] The PR body lists what moved and its size, and the first-paint e2e perf probe is not slower
+- [x] No spec, flight card or unit test is edited to pass; `npm run check` green
+- [x] Lazy chunks load after boot without a visible pop (first flight at 390x844 and 1280x720 screenshotted)
 
 ## Test plan
 The existing budget script and e2e smoke/perf probe are the proof; add a unit test only if a moved
