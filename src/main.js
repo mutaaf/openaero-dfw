@@ -47,7 +47,7 @@ import { trimStep, trimSpeedKts, clampTrim, takeoffTrimAoaDeg } from './trim.js'
 import { createWakeLock } from './wakeLock.js';
 import { TIME_MODES, sunPreset, sunDirection, skyForSun, defaultTimeMode } from './sun.js';
 import { nightUniforms, cityLightsFor, setCityLights } from './nightGround.js';
-import { loadCleanView, saveCleanView } from './viewPrefs.js';
+import { loadCleanView, saveCleanView, loadBigHud, saveBigHud } from './viewPrefs.js';
 import { loadLeftHanded, saveLeftHanded } from './handPrefs.js';
 import { loadPrefs, savePrefs } from './prefs.js';
 import { TICK, touchdownPattern, alertPattern, createAlertEdge, buzz, hapticsSupported, loadHaptics, saveHaptics } from './haptics.js';
@@ -1449,6 +1449,22 @@ byId('btnHaptics').addEventListener('click', () => {
   updateHapticsButton();
   hapt(TICK); // the toggle answers in kind (turning it off is silent: hapticsOn is false)
 });
+
+// HUD text Normal / Large (0244): an Options pair on every screen, stored in openaero_view_v1 (viewPrefs.js).
+let hudBig = false;
+function setHudBig(big) {
+  hudBig = big;
+  for (const b of document.querySelectorAll('#hudTextPicker .btnHudText')) {
+    const on = (b.dataset.hudtext === 'large') === big;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+  if (renderer) handleResize(); // at boot init's own handleResize applies it
+}
+setHudBig(loadBigHud(safeStorage()));
+for (const b of document.querySelectorAll('#hudTextPicker .btnHudText')) {
+  b.addEventListener('click', () => { const big = b.dataset.hudtext === 'large'; setHudBig(big); saveBigHud(safeStorage(), big); });
+}
 
 // Left-handed touch layout (0221): the Options chip on touch-only screens; styles.css mirrors the deck.
 let leftHanded = false; // the canvas wind box follows the deck (hudLayout.js windBoxRect)
@@ -3194,8 +3210,11 @@ function handleResize() {
 
   hudCanvas.width = w;
   hudCanvas.height = h;
-  sim.hudScale = hudScale(w, h, touchOnly); // 0218: larger on a tablet; the callout caption follows (styles.css --hud-s)
+  // 0218: larger on a tablet; the callout caption follows (styles.css --hud-s). 0244: HUD text Large on top of it,
+  // and .hud-big grows the top bar's numbers and the coach's words where it applies (not a phone held sideways).
+  sim.hudScale = hudScale(w, h, touchOnly, hudBig);
   document.documentElement.style.setProperty('--hud-s', sim.hudScale);
+  document.documentElement.classList.toggle('hud-big', sim.hudScale > hudScale(w, h, touchOnly));
 
   sizeMap();
   placeCoach(true);

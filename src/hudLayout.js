@@ -120,9 +120,18 @@ export function takeoffCallTop(cy) {
 // iPad mini 744 -> 1.24, iPad Air 820 -> 1.37, from 900 (iPad Pro 12.9, 1024) 1.5.
 export const HUD_SCALE_FROM = 600;
 export const HUD_SCALE_MAX = 1.5;
-export function hudScale(w, h, touch = true) {
-  if (!touch || !(w > 0 && h > 0)) return 1;
-  return Math.min(HUD_SCALE_MAX, Math.max(1, Math.min(w, h) / HUD_SCALE_FROM));
+// big (0244, Options "HUD text: Large", viewPrefs.js): HUD_BIG times that, on any pointer, but never a
+// virtual short side under HUD_BIG_MIN_SIDE (the 568x320 phone every offset here is tuned for): a 390 px
+// iPhone gets ~1.22, a 360 px Android ~1.13. A phone held sideways keeps the normal HUD: its stick, throttle
+// and button row are sized to the tapes' screen edges (styles.css, 0025), and its short side is the tapes'.
+export const HUD_BIG = 1.25;
+export const HUD_BIG_MIN_SIDE = 320;
+export function hudScale(w, h, touch = true, big = false) {
+  if (!(w > 0 && h > 0)) return 1;
+  const short = Math.min(w, h);
+  const base = touch ? Math.min(HUD_SCALE_MAX, Math.max(1, short / HUD_SCALE_FROM)) : 1;
+  if (!big || (touch && w > h && h < HUD_SCALE_FROM)) return base;
+  return Math.max(base, Math.min(base * HUD_BIG, short / HUD_BIG_MIN_SIDE));
 }
 
 // Camera field of view (ticket 0044). Landscape screens keep the classic 62° vertical. In

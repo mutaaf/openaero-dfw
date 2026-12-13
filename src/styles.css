@@ -361,6 +361,12 @@ body #coach.coach-tight:not(.hidden) { line-height: 0.875rem; }
   font: 700 9px/1 ui-monospace, monospace; color: rgb(252 211 77); letter-spacing: 0.08em;
 }
 
+/* HUD text Large (0244): the top bar's numbers and the coach's words grow with the canvas HUD (main.js handleResize
+   sets .hud-big only where the canvas grows too, so not on a phone held sideways). Kid's 1rem (below) and the
+   tight top slot's 11px (#coach.coach-tight) still win. */
+.hud-big #phoneTelemetry b { font-size: 12.5px; }
+.hud-big #txtCoach { font-size: 0.9375rem; line-height: 1.25rem; }
+
 /* Kid assist level (ticket 0042): big, friendly coach prompts */
 .assist-kid #txtCoach { font-size: 1rem; line-height: 1.35rem; }
 
