@@ -61,6 +61,10 @@ import { radioAltitudeM } from './gear.js';
 import { seedSystems, stepSystems, gearLocked, gearInTransit, systemsOf, AUTOBRAKE_LABELS } from './systems.js';
 import { createResScale, stepResScale, resetResScale } from './resScale.js';
 import { createCaption, plainCaption, captionWords } from './captions.js';
+// The drills' loaders (drills.js, 0243): fetched as this module starts, so it is here before boot's first
+// loadScenario and a deep-linked drill's chunk waits on no extra round trip (a failed fetch is tried again).
+let drillsChunk = import('./drills.js');
+const drills = () => drillsChunk.catch(() => (drillsChunk = import('./drills.js')));
 // Boot-budget trim (0078): one short name for the ~200 element lookups.
 const byId = (id) => document.getElementById(id);
 
@@ -277,10 +281,10 @@ const sayCaption = (t, queued) => caption.say(sim.assist === 'pilot' ? captionWo
 // Sound (audio.js) is a lazy chunk fetched at boot (0243): nothing plays before a tap anyway. A tap that comes
 // before it (a slow phone) makes the AudioContext then, inside the gesture as iOS asks, and the chunk starts on it.
 let audio = null, tapCtx = null;
-import('./audio.js').then((m) => { audio = m.createAudio(sim, updateAudioButton, sayCaption); if (tapCtx) audio.init(tapCtx); }).catch(console.warn);
+import('./audio.js').then((m) => { audio = m.createAudio(sim, updateAudioButton, sayCaption); if (tapCtx) { audio.init(tapCtx); if (sim.paused) audio.pause(true); } }).catch(console.warn);
 function initAudio() {
   if (audio) audio.init();
-  else try { tapCtx ||= new (window.AudioContext || window.webkitAudioContext)(); } catch { /* no Web Audio: silent */ }
+  else try { (tapCtx ||= new (window.AudioContext || window.webkitAudioContext)()).resume?.(); } catch { /* no Web Audio: silent */ }
 }
 
 function updateAudioButton() {
@@ -937,7 +941,6 @@ function drillCard(result, place) {
 // The drills' lazy chunks: `lib` if already here, else fetched by its name in drills.js (0243: the loaders'
 // own lazy chunk, so the boot chunk holds one import() for them all); `arm` sets the drill
 // up only if its mission is still the one loaded (another may have been picked meanwhile).
-const drills = () => import('./drills.js');
 function loadDrill(mission, lib, name, arm) {
   const go = (m) => { if (sim.loadedMission === mission) arm(m); };
   if (lib) go(lib);
@@ -3781,7 +3784,7 @@ byId('btnAudio').addEventListener('click', () => {
     sim.audioEnabled = !sim.audioEnabled;
     updateAudioButton();
   }
-  byId('chkAutoSound').checked = sim.audioEnabled;
+  byId('chkAutoSound').checked = sim.audioEnabled || (!audio && !!tapCtx); // a tap before audio.js arrives turns it on (0243)
   rememberPrefs();
 });
 

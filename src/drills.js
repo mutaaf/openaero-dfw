@@ -1,8 +1,8 @@
 // The drills' chunk loaders (0243): one lazy chunk holds every drill's import(), so the boot
 // chunk carries one import() and Vite's preload entry for this file instead of ~24 (each a
 // hashed file name, which gzip cannot shrink). main.js loadDrill(mission, lib, 'name', arm)
-// fetches this chunk, then the drill's. boot() fetches it after the first paint, so a picked
-// mission's drill waits on one small chunk at most once.
+// fetches the drill's chunk through this one, which main.js starts fetching as it starts (before boot's first
+// loadScenario), so a deep-linked drill waits on no extra round trip.
 export const goAround = () => import('./goAround.js');
 export const shortField = () => import('./shortField.js');
 export const noFlap = () => import('./noFlap.js');
