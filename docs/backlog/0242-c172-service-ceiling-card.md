@@ -1,12 +1,12 @@
 ---
 id: 0242
 title: C172 card: the climb rate falls to about 100 ft/min near the 14,000 ft service ceiling
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: authenticity
 created: 2026-12-13
-pr:
+pr: 385
 ---
 
 ## Why
@@ -29,10 +29,10 @@ in this ticket: write the card as `it.fails` with a `KNOWN GAP` tag and a new pr
 (scripts/check-gaps.mjs requires a live ticket). Touches tests only unless a gap ticket is needed.
 
 ## Acceptance criteria
-- [ ] A card measures the climb rate at two altitudes bracketing 14,000 ft and asserts the interpolated rate at 14,000 ft is within 50-200 fpm (or is an `it.fails` gap with a ticket)
-- [ ] The card names its sources (Textron page and POH Section 1/5 service ceiling) in a comment and notes the 100 fpm definition
-- [ ] `npm run check:fast` passes, `scripts/check-gaps.mjs` passes
-- [ ] The card takes under ~1 s per run here, or gets a 30 s timeout (docs/LESSONS.md 2026-11-26)
+- [x] A card measures the climb rate at two altitudes bracketing 14,000 ft and asserts the interpolated rate at 14,000 ft is within 50-200 fpm (or is an `it.fails` gap with a ticket)
+- [x] The card names its sources (Textron page and POH Section 1/5 service ceiling) in a comment and notes the 100 fpm definition
+- [x] `npm run check:fast` passes, `scripts/check-gaps.mjs` passes
+- [x] The card takes under ~1 s per run here, or gets a 30 s timeout (docs/LESSONS.md 2026-11-26)
 
 ## Test plan
 Flight card in tests/flight/c172.test.js (both flight models if the 10,000 ft card runs both).
