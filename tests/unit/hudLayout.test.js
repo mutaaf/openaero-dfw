@@ -621,12 +621,22 @@ describe('hudScale big (0244): the Larger HUD text option', async () => {
     expect(hudScale(430, 932, true, true)).toBe(1.25);
     expect(hudScale(1280, 720, false, true)).toBe(1.25);
     expect(hudScale(820, 1180, true, true)).toBeCloseTo(hudScale(820, 1180) * 1.25, 9);
-    for (const [w, h] of [...PORTRAIT_PHONES, [820, 1180], [1180, 820], [1024, 1366], [1280, 720], [1920, 1080]]) {
+    for (const [w, h] of [...PORTRAIT_PHONES.filter(([, ph]) => ph > 640), [820, 1180], [1180, 820], [1024, 1366], [1280, 720], [1920, 1080]]) {
       const touch = !(w === 1280 || w === 1920);
       const s = hudScale(w, h, touch, true);
       expect(s, `${w}x${h}`).toBeGreaterThan(hudScale(w, h, touch));
       expect(Math.min(w, h) / s, `${w}x${h} virtual short side`).toBeGreaterThanOrEqual(HUD_BIG_MIN_SIDE - 1e-9);
     }
+  });
+
+  it('on touch the TRK box stays under the alert banners\' foot (375x667: ~1.06, device panel)', async () => {
+    const { HUD_BIG_ALERT_FOOT } = await import('../../src/hudLayout.js');
+    for (const [w, h] of [[360, 640], [375, 667], [390, 844], [360, 800], [820, 1180], [1180, 820], [1366, 1024]]) {
+      const s = hudScale(w, h, true, true);
+      if (s > hudScale(w, h)) expect((h / s / 2 - 145) * s, `${w}x${h}`).toBeGreaterThanOrEqual(HUD_BIG_ALERT_FOOT - 1e-9);
+    }
+    expect(hudScale(375, 667, true, true)).toBeCloseTo((333.5 - 180) / 145, 9);
+    expect(hudScale(360, 640, true, true)).toBe(1); // no room: Normal
   });
 
   it('a phone held sideways keeps the normal HUD (its stick and throttle are sized to the tapes\' screen edges)', () => {

@@ -132,9 +132,11 @@ export function drawWind(ctx, box, s, level) {
   const hw = s.hudWind;
   coachEl ||= globalThis.document?.getElementById('coach');
   const coachTop = coachEl && coachEl.classList.contains('coach-top') && !coachEl.classList.contains('hidden');
-  const words = level === 'pilot' || s.onGround || s.raFt < 30 || coachTop ? null : windPlainWords(hw.xwKts, hw.hwKts, level === 'kid', !!s.wingLow);
+  let words = level === 'pilot' || s.onGround || s.raFt < 30 || (coachTop && !s.coachTopFoot) ? null : windPlainWords(hw.xwKts, hw.hwKts, level === 'kid', !!s.wingLow);
+  if (words) windPlainRect(box, _plain, s.hudScale);
+  if (words && coachTop && _plain.y * s.hudScale < s.coachTopFoot + 2) words = null; // HUD text Large (0244): below the top-slot card only
   hw.plain = words;
-  hw.plainBox = words && windPlainRect(box, _plain, s.hudScale);
+  hw.plainBox = words && _plain;
   if (!words) return;
   const r = _plain;
   ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';

@@ -255,8 +255,8 @@ test.describe('HUD text Large, iPhone portrait', () => {
   });
 });
 
-// 0244 at 1280x720 (desktop, mouse): Large draws the HUD at 1.25x; the canvas HUD stays on screen and the clean view's
-// stored choice is kept beside it.
+// 0244 at 1280x720 (desktop, mouse): Large draws the HUD at 1.25x in the clean view; with the panels shown (H) the
+// HUD keeps their size (the EICAS and map sit beside phone-sized tapes); the clean view's stored choice is kept beside it.
 test.describe('HUD text Large, desktop', () => {
   test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   test('1280x720: Large is 1.25x, tapes on screen, the clean view choice kept', async ({ page }, info) => {
@@ -271,9 +271,11 @@ test.describe('HUD text Large, desktop', () => {
     const { hudTapes } = await page.evaluate(() => window.openaeroDebug());
     expect(hudTapes.speedX).toBeCloseTo(640 - 131 * 1.25, 6);
     expect(hudTapes.altX).toBeCloseTo(640 + 130 * 1.25, 6);
-    await page.keyboard.press('KeyH'); // the clean view toggles; big is kept beside it
-    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('openaero_view_v1')))).toMatchObject({ v: 1, big: true });
+    await page.keyboard.press('KeyH'); // the panels show: big is kept, but the HUD is the panels' size (device panel)
+    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('openaero_view_v1')))).toMatchObject({ v: 1, clean: false, big: true });
+    await expect.poll(async () => (await page.evaluate(() => window.openaeroDebug())).hudTapes.scale).toBe(1);
     await page.keyboard.press('KeyH');
+    await expect.poll(async () => (await page.evaluate(() => window.openaeroDebug())).hudTapes.scale).toBe(1.25);
     const shot = await page.screenshot({ path: info.outputPath('hud-large-1280x720.png') });
     await info.attach('HUD Large 1280x720', { body: shot, contentType: 'image/png' });
     expect(errors).toEqual([]);
