@@ -1453,16 +1453,16 @@ byId('btnHaptics').addEventListener('click', () => {
 
 // HUD text Normal / Large (0244): an Options pair on every screen, stored in openaero_view_v1 (viewPrefs.js).
 let hudBig = false;
-function setHudBig(big) {
+function setHudBig(big, resize = true) {
   hudBig = big;
   for (const b of document.querySelectorAll('#hudTextPicker .btnHudText')) {
     const on = (b.dataset.hudtext === 'large') === big;
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', String(on));
   }
-  if (renderer) handleResize(); // at boot init's own handleResize applies it
+  if (resize && renderer) handleResize(); // at boot, boot()'s own handleResize applies it (after the clean view: the map's airspace is fetched only where shown)
 }
-setHudBig(loadBigHud(safeStorage()));
+setHudBig(loadBigHud(safeStorage()), false);
 for (const b of document.querySelectorAll('#hudTextPicker .btnHudText')) {
   b.addEventListener('click', () => { const big = b.dataset.hudtext === 'large'; setHudBig(big); saveBigHud(safeStorage(), big); });
 }
