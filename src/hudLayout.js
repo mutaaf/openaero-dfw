@@ -13,7 +13,8 @@ export const BELOW_TOP_BAR = 72;
 // so it may share their rows.
 // On a tablet the HUD is drawn larger (0218, hudScale): main.js renderHud draws in a virtual w/s x h/s
 // space, whose short side is then at least HUD_SCALE_FROM (600) px, so cy - 145 is always under the
-// top bar there and these DOM-bound floors (BELOW_TOP_BAR, the touch deck) only bind on phones (s = 1).
+// top bar there and these DOM-bound floors (BELOW_TOP_BAR, the touch deck) only bind on phones. With HUD
+// text Large (0244) a phone draws at s > 1 too: a floor in virtual px is then k times lower on screen (safer).
 export function headingBoxTop(cy) {
   return Math.max(cy - 145, BELOW_TOP_BAR);
 }
@@ -120,9 +121,23 @@ export function takeoffCallTop(cy) {
 // iPad mini 744 -> 1.24, iPad Air 820 -> 1.37, from 900 (iPad Pro 12.9, 1024) 1.5.
 export const HUD_SCALE_FROM = 600;
 export const HUD_SCALE_MAX = 1.5;
-export function hudScale(w, h, touch = true) {
-  if (!touch || !(w > 0 && h > 0)) return 1;
-  return Math.min(HUD_SCALE_MAX, Math.max(1, Math.min(w, h) / HUD_SCALE_FROM));
+// big (0244, Options "HUD text: Large", viewPrefs.js): HUD_BIG times that, on any pointer, but never a
+// virtual short side under HUD_BIG_MIN_SIDE (the 568x320 phone every offset here is tuned for): a 390 px
+// iPhone gets ~1.22, a 360 px Android ~1.13. A phone held sideways keeps the normal HUD: its stick, throttle
+// and button row are sized to the tapes' screen edges (styles.css, 0025), and its short side is the tapes'.
+// On touch the TRK box (cy - 145, scaled) also stays under HUD_BIG_ALERT_FOOT screen px, the stall and GPWS
+// banners' foot on a short phone (375x667: y 112-176, the device panel), so an iPhone SE gets only ~1.06.
+// main.js passes big on a fine pointer only in the clean view: the desktop panels sit beside the phone-sized tapes.
+export const HUD_BIG = 1.25;
+export const HUD_BIG_MIN_SIDE = 320;
+export const HUD_BIG_ALERT_FOOT = 180;
+export function hudScale(w, h, touch = true, big = false) {
+  if (!(w > 0 && h > 0)) return 1;
+  const short = Math.min(w, h);
+  const base = touch ? Math.min(HUD_SCALE_MAX, Math.max(1, short / HUD_SCALE_FROM)) : 1;
+  if (!big || (touch && w > h && h < HUD_SCALE_FROM)) return base;
+  const trkCap = touch ? (h / 2 - HUD_BIG_ALERT_FOOT) / 145 : Infinity;
+  return Math.max(base, Math.min(base * HUD_BIG, short / HUD_BIG_MIN_SIDE, trkCap));
 }
 
 // Camera field of view (ticket 0044). Landscape screens keep the classic 62° vertical. In

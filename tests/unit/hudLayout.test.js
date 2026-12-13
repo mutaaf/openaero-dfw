@@ -602,3 +602,75 @@ describe('hudScale (0218): the canvas HUD grows on a tablet, never on a phone', 
     expect(windPlainRect({ x: 0, y: 96, w: 68, h: 50 }, {}, 1.5).y).toBe(96 - 26);
   });
 });
+
+describe('hudScale big (0244): the Larger HUD text option', async () => {
+  const { hudScale, HUD_BIG, HUD_BIG_MIN_SIDE, speedTapeX: spX, altTapeX: alX, windBoxRect: wbox, ALT_BOX: AB, TAPE_SCALE_W: TSW } = await import('../../src/hudLayout.js');
+  const { gateVerdictRect } = await import('../../src/gateVerdict.js');
+  const PORTRAIT_PHONES = [[360, 640], [360, 800], [375, 667], [390, 844], [412, 915], [430, 932]];
+  const ov = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const sc = (r, s) => ({ x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s });
+
+  it('Normal is today\'s scale, byte for byte', () => {
+    for (const [w, h] of [...PORTRAIT_PHONES, [844, 390], [820, 1180], [1180, 820], [1024, 1366]]) expect(hudScale(w, h, true, false)).toBe(hudScale(w, h));
+    expect(hudScale(1280, 720, false, false)).toBe(1);
+  });
+
+  it('Large grows the HUD up to 1.25x, never shrinking the virtual screen under the smallest phone it is tuned for', () => {
+    expect(HUD_BIG).toBe(1.25);
+    expect(hudScale(390, 844, true, true)).toBeCloseTo(390 / HUD_BIG_MIN_SIDE, 9); // ~1.22
+    expect(hudScale(430, 932, true, true)).toBe(1.25);
+    expect(hudScale(1280, 720, false, true)).toBe(1.25);
+    expect(hudScale(820, 1180, true, true)).toBeCloseTo(hudScale(820, 1180) * 1.25, 9);
+    for (const [w, h] of [...PORTRAIT_PHONES.filter(([, ph]) => ph > 640), [820, 1180], [1180, 820], [1024, 1366], [1280, 720], [1920, 1080]]) {
+      const touch = !(w === 1280 || w === 1920);
+      const s = hudScale(w, h, touch, true);
+      expect(s, `${w}x${h}`).toBeGreaterThan(hudScale(w, h, touch));
+      expect(Math.min(w, h) / s, `${w}x${h} virtual short side`).toBeGreaterThanOrEqual(HUD_BIG_MIN_SIDE - 1e-9);
+    }
+  });
+
+  it('on touch the TRK box stays under the alert banners\' foot (375x667: ~1.06, device panel)', async () => {
+    const { HUD_BIG_ALERT_FOOT } = await import('../../src/hudLayout.js');
+    for (const [w, h] of [[360, 640], [375, 667], [390, 844], [360, 800], [820, 1180], [1180, 820], [1366, 1024]]) {
+      const s = hudScale(w, h, true, true);
+      if (s > hudScale(w, h)) expect((h / s / 2 - 145) * s, `${w}x${h}`).toBeGreaterThanOrEqual(HUD_BIG_ALERT_FOOT - 1e-9);
+    }
+    expect(hudScale(375, 667, true, true)).toBeCloseTo((333.5 - 180) / 145, 9);
+    expect(hudScale(360, 640, true, true)).toBe(1); // no room: Normal
+  });
+
+  it('a phone held sideways keeps the normal HUD (its stick and throttle are sized to the tapes\' screen edges)', () => {
+    for (const [w, h] of [[844, 390], [932, 430], [667, 375], [568, 320]]) expect(hudScale(w, h, true, true), `${w}x${h}`).toBe(1);
+  });
+
+  it('at 360x640, 390x844 and 1180x820 the large tapes, TRK box, wind box and gate verdict stay on screen and apart', () => {
+    for (const [w, h] of [[360, 640], [390, 844], [1180, 820], [375, 667], [412, 915]]) {
+      for (const big of [false, true]) {
+        const s = hudScale(w, h, true, big), vw = w / s, vh = h / s, cx = vw / 2, cy = vh / 2;
+        const speed = sc({ x: cx + spX(vw) - TSW, y: cy - 90, w: TSW, h: 180 }, s);
+        const alt = sc({ x: cx + alX(vw), y: cy - 90, w: AB.dx + AB.w, h: 180 }, s);
+        const trk = sc({ x: cx - 52, y: headingBoxTop(cy), w: 104, h: 24 }, s);
+        const wind = sc(wbox(vw, vh, {}), s);
+        const gate = sc(gateVerdictRect(vw, vh, 2, {}, s), s);
+        const tag = `${w}x${h} big=${big}`;
+        expect(speed.x, tag).toBeGreaterThanOrEqual(4);
+        expect(alt.x + alt.w, tag).toBeLessThanOrEqual(w - 1);
+        expect(wind.x + wind.w, tag).toBeLessThanOrEqual(w);
+        expect(trk.y, tag).toBeGreaterThanOrEqual(BELOW_TOP_BAR);
+        const boxes = { speed, alt, trk, wind, gate };
+        const names = Object.keys(boxes);
+        for (let i = 0; i < names.length; i++) {
+          for (let j = i + 1; j < names.length; j++) {
+            const a = names[i], b = names[j];
+            if ((a === 'alt' && b === 'wind') || (a === 'speed' && b === 'gate') || (a === 'alt' && b === 'gate')) continue; // the wind box sits over the tape's top; checked below
+            expect(ov(boxes[a], boxes[b]), `${tag}: ${a} vs ${b}`).toBe(false);
+          }
+        }
+        // The wind box ends above the tape it sits over, and the verdict fits between the tapes.
+        if (wind.y + wind.h <= h * 0.35 + 1) expect(wind.y + wind.h, tag).toBeLessThanOrEqual(alt.y + 1e-9);
+        expect(gate.x, tag).toBeGreaterThanOrEqual(speed.x + speed.w - 1e-9);
+        expect(gate.x + gate.w, tag).toBeLessThanOrEqual(alt.x + 1e-9);
+      }
+    }
+  });
+});

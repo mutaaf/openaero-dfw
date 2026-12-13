@@ -107,6 +107,32 @@ test.describe('plain words (0142)', () => {
   });
 });
 
+// 0244 (device panel): with HUD text Large an upright 390x844 phone holds the coach card in the top slot all
+// flight (the larger tapes reach its bottom slot). Learner's wind words must not vanish with it: they show
+// below the card's foot, over the wind box, clear of the card and every panel.
+test.describe('plain words with HUD text Large (0244)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } });
+  test('390x844 Learner: the top-slot coach keeps the crosswind words, below it', async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.addInitScript(() => localStorage.setItem('openaero_view_v1', '{"v":1,"clean":true,"big":true,"at":0}'));
+    await fly(page, [XW_METAR]);
+    await expect.poll(async () => (await page.evaluate(() => window.openaeroDebug())).hudWind.xw, { timeout: 10_000 }).toBe('XW 12R');
+    await expect(page.locator('#coach')).toHaveClass(/coach-top/);
+    await expect.poll(async () => (await page.evaluate(() => window.openaeroDebug())).hudWind.plain, { timeout: 10_000 }).not.toBeNull();
+    const d = await page.evaluate(() => window.openaeroDebug());
+    expect(d.hudTapes.scale).toBeGreaterThan(1.2);
+    const pb = d.hudWind.plainBox, plain = { x: pb.x, y: pb.y, width: pb.w, height: pb.h };
+    expect(plain.x + plain.width).toBeLessThanOrEqual(390);
+    for (const id of PANELS) {
+      const b = await page.locator(id).boundingBox();
+      if (b) expect(overlaps(plain, b), `plain words vs ${id}`).toBe(false);
+    }
+    const wb = d.hudWind.box;
+    expect(overlaps(plain, { x: wb.x, y: wb.y, width: wb.w, height: wb.h }), 'plain words vs wind box').toBe(false);
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('honest labels', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

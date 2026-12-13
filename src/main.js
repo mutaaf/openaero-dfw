@@ -47,7 +47,7 @@ import { trimStep, trimSpeedKts, clampTrim, takeoffTrimAoaDeg } from './trim.js'
 import { createWakeLock } from './wakeLock.js';
 import { TIME_MODES, sunPreset, sunDirection, skyForSun, defaultTimeMode } from './sun.js';
 import { nightUniforms, cityLightsFor, setCityLights } from './nightGround.js';
-import { loadCleanView, saveCleanView } from './viewPrefs.js';
+import { loadCleanView, saveCleanView, loadBigHud, saveBigHud } from './viewPrefs.js';
 import { loadLeftHanded, saveLeftHanded } from './handPrefs.js';
 import { loadPrefs, savePrefs } from './prefs.js';
 import { TICK, touchdownPattern, alertPattern, createAlertEdge, buzz, hapticsSupported, loadHaptics, saveHaptics } from './haptics.js';
@@ -131,6 +131,7 @@ const sim = {
   // The HUD wind readout's text (0075), refreshed with the ribbon once a second
   hudWind: windReadout(scenarioWeather(), null),
   hudScale: 1, // the canvas HUD's scale on a tablet (0218, hudLayout.js hudScale; handleResize)
+  coachTopFoot: 0, // 0244: the top-slot coach card's foot, screen px, with HUD text Large on an upright phone (placeCoach)
   simTime: 0,
 
   // Touchdown detection for the landing grade (landing.js)
@@ -1450,6 +1451,22 @@ byId('btnHaptics').addEventListener('click', () => {
   hapt(TICK); // the toggle answers in kind (turning it off is silent: hapticsOn is false)
 });
 
+// HUD text Normal / Large (0244): an Options pair on every screen, stored in openaero_view_v1 (viewPrefs.js).
+let hudBig = false;
+function setHudBig(big, resize = true) {
+  hudBig = big;
+  for (const b of document.querySelectorAll('#hudTextPicker .btnHudText')) {
+    const on = (b.dataset.hudtext === 'large') === big;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+  if (resize && renderer) handleResize(); // at boot, boot()'s own handleResize applies it (after the clean view: the map's airspace is fetched only where shown)
+}
+setHudBig(loadBigHud(safeStorage()), false);
+for (const b of document.querySelectorAll('#hudTextPicker .btnHudText')) {
+  b.addEventListener('click', () => { const big = b.dataset.hudtext === 'large'; setHudBig(big); saveBigHud(safeStorage(), big); });
+}
+
 // Left-handed touch layout (0221): the Options chip on touch-only screens; styles.css mirrors the deck.
 let leftHanded = false; // the canvas wind box follows the deck (hudLayout.js windBoxRect)
 function setHand(left) {
@@ -1689,6 +1706,9 @@ function placeCoach(resized = false) {
   // 0223 (device panel): a ground-reference lesson's readout (232 x 24 under the heading box) drops below a card over it (568x320).
   const r = el.getBoundingClientRect(), t = k * takeoffCallTop(window.innerHeight / 2 / k), x = window.innerWidth / 2;
   if (r.bottom > t && r.top < t + 24 * k && r.left < x + 116 * k && r.right > x - 116 * k) refTop = (r.bottom + 4) / k;
+  // 0244: with HUD text Large an upright phone holds the card in the top slot all flight; the wind words
+  // (gateVerdict.js drawWind) then show where they end below its foot instead of going away.
+  sim.coachTopFoot = coachTopHeld && window.innerHeight > window.innerWidth && document.documentElement.classList.contains('hud-big') ? r.bottom : 0;
 }
 
 // Leaving the modal (ENTER COCKPIT or ✕) applies the coach checkbox.
@@ -3059,6 +3079,7 @@ function setCleanView(clean, remember = true) {
   if (!clean) setHudMenu(false);
   sizeMap();
   if (remember) { try { saveCleanView(window.localStorage, clean); } catch { /* storage unavailable */ } }
+  if (renderer && hudBig) handleResize(); // HUD text Large applies in the clean view only on desktop (0244)
 }
 byId('btnPanelsShow').addEventListener('click', () => setCleanView(false));
 byId('btnPanelsHide').addEventListener('click', () => setCleanView(true));
@@ -3194,8 +3215,11 @@ function handleResize() {
 
   hudCanvas.width = w;
   hudCanvas.height = h;
-  sim.hudScale = hudScale(w, h, touchOnly); // 0218: larger on a tablet; the callout caption follows (styles.css --hud-s)
+  // 0218: larger on a tablet; the callout caption follows (styles.css --hud-s). 0244: HUD text Large on top of it,
+  // and .hud-big grows the top bar's numbers and the coach's words where it applies (not a phone held sideways).
+  sim.hudScale = hudScale(w, h, touchOnly, hudBig && (touchOnly || document.body.classList.contains('view-clean')));
   document.documentElement.style.setProperty('--hud-s', sim.hudScale);
+  document.documentElement.classList.toggle('hud-big', sim.hudScale > hudScale(w, h, touchOnly));
 
   sizeMap();
   placeCoach(true);

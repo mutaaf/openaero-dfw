@@ -168,3 +168,116 @@ for (const d of [{ width: 844, height: 390, touch: true }, { width: 568, height:
     });
   });
 }
+
+// 0244: HUD text Large. Options -> Large at 390x844 portrait: the canvas HUD draws ~1.22x (hudLayout.js hudScale big,
+// the virtual short side kept at 320), the top bar's numbers and the coach's words grow (.hud-big), nothing overlaps or
+// covers the horizon, every control stays >= 44 px on screen, the page does not scroll, and the choice survives a reload.
+test.describe('HUD text Large, iPhone portrait', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  test('390x844: Large grows the HUD, keeps it apart and clear of the horizon, and persists', async ({ page }, info) => {
+    test.setTimeout(90_000);
+    const errors = collectErrors(page);
+    await stubTiles(page);
+    await page.goto(BASE);
+    await page.locator('summary', { hasText: 'Options' }).tap();
+    const large = page.locator('#hudTextPicker [data-hudtext="large"]');
+    await expect(large).toHaveAttribute('aria-pressed', 'false');
+    await large.tap();
+    await expect(large).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#btnStartFlight').tap();
+    await expect(page.locator('#coach')).toBeVisible({ timeout: 10_000 });
+    await expect.poll(async () => (await page.evaluate(() => window.openaeroDebug())).hudTapes?.speedX ?? 0).toBeGreaterThan(0);
+    const { hudTapes, hudAltCaption } = await page.evaluate(() => window.openaeroDebug());
+    const k = hudTapes.scale;
+    expect(k).toBeCloseTo(390 / 320, 6);
+    expect(await page.evaluate(() => document.documentElement.classList.contains('hud-big'))).toBe(true);
+    expect(await page.locator('#txtPhoneIas').evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(12);
+    const shot = await page.screenshot({ path: info.outputPath('hud-large-390x844.png') });
+    await info.attach('HUD Large 390x844', { body: shot, contentType: 'image/png' });
+
+    // Both alerts forced on, as devices.spec.js does (the sim toggles .hidden every frame).
+    await page.addStyleTag({ content: `${ALERTS.map((a) => `${a}.hidden`).join(', ')} { display: block !important; }` });
+    const W = 390, H = 844, cx = W / 2, cy = H / 2;
+    const boxes = [];
+    for (const id of PANELS) {
+      const b = await page.locator(id).boundingBox();
+      expect(b, `${id} visible`).not.toBeNull();
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(W);
+      expect(b.y + b.height).toBeLessThanOrEqual(H);
+      boxes.push([id, b]);
+    }
+    boxes.push(['TRK box', { x: cx - 52 * k, y: k * Math.max(cy / k - 145, 72), width: 104 * k, height: 24 * k }]);
+    const sharesSlot = (a, b) => [a, b].every((id) => id === '#coach' || ALERTS.includes(id));
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        if (sharesSlot(boxes[i][0], boxes[j][0])) continue;
+        expect(overlaps(boxes[i][1], boxes[j][1]), `${boxes[i][0]} vs ${boxes[j][0]}`).toBe(false);
+      }
+    }
+    const horizon = { x: W * 0.3, y: H * 0.35, width: W * 0.4, height: H * 0.3 };
+    const tapes = [{ x: hudTapes.speedX - 60 * k, y: cy - 90 * k, width: 60 * k, height: 180 * k }, { x: hudTapes.altX, y: cy - 90 * k, width: 64 * k, height: 180 * k }];
+    expect(tapes[0].x, 'speed tape inside the left edge').toBeGreaterThanOrEqual(4);
+    expect(tapes[1].x + tapes[1].width, 'altitude tape inside the right edge').toBeLessThanOrEqual(W - 1);
+    expect(hudAltCaption.x + hudAltCaption.w).toBeLessThanOrEqual(W - 1);
+    for (const tp of tapes) expect(overlaps(tp, horizon), 'a tape covers the horizon band').toBe(false);
+    for (const [id, b] of boxes) {
+      if (id === 'TRK box') continue;
+      expect(overlaps(b, horizon), `${id} covers the horizon`).toBe(false);
+      for (const tp of tapes) expect(overlaps(b, tp), `${id} covers a tape`).toBe(false);
+    }
+    const small = await page.evaluate(() => [...document.querySelectorAll('button, [role="slider"], .touch-control, input, select')]
+      .filter((e) => e.checkVisibility())
+      .map((e) => { const r = e.getBoundingClientRect(); return [e.id || e.textContent.trim().slice(0, 16), Math.round(r.width), Math.round(r.height), Math.round(r.bottom), Math.round(r.right)]; })
+      .filter(([, w, h, bottom, right]) => w > 0 && h > 0 && (w < 44 || h < 44 || bottom > innerHeight || right > innerWidth)));
+    expect(small, 'controls under 44 px or off screen').toEqual([]);
+    expect(await page.evaluate(() => [document.scrollingElement.scrollHeight <= innerHeight, document.scrollingElement.scrollWidth <= innerWidth])).toEqual([true, true]);
+
+    // A reload keeps Large; Normal brings back the phone HUD to the pixel.
+    await page.reload();
+    await expect(page.locator('#hudTextPicker [data-hudtext="large"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#btnStartFlight').tap();
+    await expect.poll(async () => (await page.evaluate(() => window.openaeroDebug())).hudTapes?.scale ?? 0).toBeCloseTo(390 / 320, 6);
+    expect(errors).toEqual([]);
+  });
+
+  test('an openaero_view_v1 record written before 0244 still loads: Normal, the phone HUD to the pixel', async ({ page }) => {
+    await page.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('openaero_view_v1', '{"v":1,"clean":false,"at":0}'); sessionStorage.setItem('seeded', '1'); } } catch { /* */ } });
+    await stubTiles(page);
+    await page.goto(BASE);
+    await expect(page.locator('#hudTextPicker [data-hudtext="normal"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#btnStartFlight').tap();
+    await expect.poll(async () => (await page.evaluate(() => window.openaeroDebug())).hudTapes?.speedX ?? 0).toBeGreaterThan(0);
+    const { hudTapes } = await page.evaluate(() => window.openaeroDebug());
+    expect([hudTapes.scale, hudTapes.speedX, hudTapes.altX]).toEqual([1, 195 - 131, 195 + 130]);
+    expect(await page.evaluate(() => document.documentElement.classList.contains('hud-big'))).toBe(false);
+  });
+});
+
+// 0244 at 1280x720 (desktop, mouse): Large draws the HUD at 1.25x in the clean view; with the panels shown (H) the
+// HUD keeps their size (the EICAS and map sit beside phone-sized tapes); the clean view's stored choice is kept beside it.
+test.describe('HUD text Large, desktop', () => {
+  test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  test('1280x720: Large is 1.25x, tapes on screen, the clean view choice kept', async ({ page }, info) => {
+    const errors = collectErrors(page);
+    await stubTiles(page);
+    await page.goto(BASE);
+    await page.locator('summary', { hasText: 'Options' }).click();
+    await page.locator('#hudTextPicker [data-hudtext="large"]').click();
+    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('openaero_view_v1')))).toMatchObject({ v: 1, big: true });
+    await page.locator('#btnStartFlight').click();
+    await expect.poll(async () => (await page.evaluate(() => window.openaeroDebug())).hudTapes?.scale ?? 0).toBe(1.25);
+    const { hudTapes } = await page.evaluate(() => window.openaeroDebug());
+    expect(hudTapes.speedX).toBeCloseTo(640 - 131 * 1.25, 6);
+    expect(hudTapes.altX).toBeCloseTo(640 + 130 * 1.25, 6);
+    await page.keyboard.press('KeyH'); // the panels show: big is kept, but the HUD is the panels' size (device panel)
+    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('openaero_view_v1')))).toMatchObject({ v: 1, clean: false, big: true });
+    await expect.poll(async () => (await page.evaluate(() => window.openaeroDebug())).hudTapes.scale).toBe(1);
+    await page.keyboard.press('KeyH');
+    await expect.poll(async () => (await page.evaluate(() => window.openaeroDebug())).hudTapes.scale).toBe(1.25);
+    const shot = await page.screenshot({ path: info.outputPath('hud-large-1280x720.png') });
+    await info.attach('HUD Large 1280x720', { body: shot, contentType: 'image/png' });
+    expect(errors).toEqual([]);
+  });
+});

@@ -1,12 +1,12 @@
 ---
 id: 0244
 title: A Larger HUD text option for the tapes, readouts and coach (low vision, a phone at arm's length)
-status: ready
+status: shipped
 priority: P2
 size: M
 lens: accessibility
 created: 2026-12-13
-pr:
+pr: 387
 ---
 
 ## Why

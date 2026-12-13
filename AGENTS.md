@@ -120,7 +120,7 @@ adding aircraft or modes. Never claim something is "live" or "real" unless it is
    first-flight coach remembers `openaero_coach_v1 = { v: 1, seen, at }` (`src/coachPrefs.js`);
    the autopilot tutor `openaero_tutor_v1 = { v: 1, on, at }` (`src/apTutor.js`); the assist
    level `openaero_assist_v1 = { v: 1, level, at }` (`src/assists.js`); the clean view
-   `openaero_view_v1 = { v: 1, clean, at }` (`src/viewPrefs.js`); sound, camera, the last mission flown and phone tilt steering
+   `openaero_view_v1 = { v: 1, clean, big, at }` (`src/viewPrefs.js`; `big` 0244, HUD text Large, absent = Normal; each save keeps the other field); sound, camera, the last mission flown and phone tilt steering
   `openaero_prefs_v1 = { v: 1, sound, camera, mission, tilt, ghost, saver, at }` (`src/prefs.js`, 0022; `tilt` 0231: off unless stored `true`; `ghost` 0230,
    written by src/ghost.js and kept by savePrefs: absent = on, off for Kid; `saver` 0238, the battery saver, written by src/saver.js and kept by
    savePrefs (it keeps every field another module stored): absent = follow the browser's Save-Data, a stored `true`/`false` wins); haptics
