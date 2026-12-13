@@ -1055,7 +1055,7 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
-2026-12-13 (0243): 197.43 kB, 3.57 kB of headroom bought back with no behaviour change: the landing coach's words and state
+2026-12-13 (0243): 197.48 kB, 3.52 kB of headroom bought back with no behaviour change: the landing coach's words and state
 machine (coach.js, −1.45 kB; its boot half is coachPrefs.js) and sound (audio.js, −1.2 kB) are lazy chunks fetched at boot, the
 drills' ~24 import()s are one in drills.js's chunk (−0.67 kB: each import() costs its hashed file name twice, which gzip cannot
 shrink), and Vite's modulepreload polyfill is off (−0.23 kB: it ran after the boot chunks had loaded). Spend it on features.
