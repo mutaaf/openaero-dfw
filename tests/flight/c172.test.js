@@ -197,22 +197,26 @@ for (const model of ['flightModel', 'jsbsim']) describe(`Cessna 172S vs POH (${m
 
   // The POH's Section 1 specifications give a service ceiling of 14,000 ft, the altitude where
   // the climb falls to 100 fpm. flightModel.js climbed ~183 fpm there until 0099 took the
-  // engine's friction power out of the δ/√θ lapse (engine.js): ~116 fpm now, JSBSim ~115.
+  // engine's friction power out of the δ/√θ lapse (engine.js): ~116 fpm at 74 KIAS, JSBSim ~115; flown at
+  // 72 KIAS since 0242 (Fig. 5-6's speed from 8,000 ft up, as the 10,000 ft card): ~120 / ~122.
   card('ceiling')('climbs about 100 fpm at the 14,000 ft service ceiling, ISA (POH Section 1 specifications, ±35%)', () => {
-    within(rocFpm(14000 / 3.28084), 100, 0.35);
+    within(rocFpm(14000 / M_TO_FT, 72), 100, 0.35);
   });
 
   // Ticket 0242: bracket the ceiling instead of reading one point (the card above reads 14,000 ft alone,
   // at 74 KIAS). The 172S's service ceiling is 14,000 ft (Textron Aviation's Skyhawk specifications,
   // https://cessna.txtav.com/en/piston/cessna-skyhawk: 730 fpm, 14,000 ft; the POH's Section 1 specifications
   // agree), and a service ceiling is by definition the altitude where the best climb rate has fallen to
-  // 100 fpm. Other variants list 13,000-13,500 ft (GlobalAir, Embry-Riddle): not the 172S. Flown at 72 KIAS,
+  // 100 fpm. GlobalAir (13,000) and Embry-Riddle (13,500) list lower figures for unspecified 172s; the card
+  // cites the manufacturer's 172S figure. Flown at 72 KIAS,
   // the speed the 10,000 ft card flies from Fig. 5-6's upper rows, carried above the top of that chart;
-  // ISA, 2,550 lb, the same 10 s settle and 60-sample window as the 10,000 ft card.
+  // ISA, 2,550 lb, the same 60 s settle and 10 s averaging window as the 10,000 ft card (harness.js settle).
   // Measured 2026-12-13: 13,000 ft 160 fpm, 15,000 ft 80 (both models), so 14,000 ft interpolates to
   // ~120 and the model's 100 fpm line is near 14,500 ft: ~500 ft better than the book, inside the band.
   // The two bracket checks are the claim (the book's 100 fpm lies between 13,000 and 15,000 ft); the
-  // ticket's 50-200 fpm band at 14,000 ft adds only its 200 fpm top (the bracket already keeps it over 50).
+  // ticket's 50-200 fpm band at 14,000 ft adds only its 200 fpm top (the bracket already keeps it over 50),
+  // and that top bites only on a curve far steeper than this one. The single-point card above catches the
+  // same thrust mutations (±3-7%); this one adds where the line is crossed and that the climb falls with height.
   // Mutation: 5% more flightModel.js thrust puts 15,000 ft over 100 fpm and turns this card red.
   it('the climb falls through 100 fpm between 13,000 and 15,000 ft (above at 13,000, below but still climbing at 15,000, at most 200 fpm at 14,000 interpolated): 172S service ceiling 14,000 ft = 100 fpm, Textron / POH Section 1', () => {
     const lo = rocFpm(13000 / M_TO_FT, 72);

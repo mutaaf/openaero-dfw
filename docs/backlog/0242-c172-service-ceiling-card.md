@@ -41,6 +41,6 @@ Flight card in tests/flight/c172.test.js (both flight models if the 10,000 ft ca
 Changing the engine lapse or lift tables; the F-16 and 737 ceilings (already carded).
 
 ## Builder note (2026-12-13, #385)
-A single-point card already read 14,000 ft (74 KIAS, ±35%, ~116 fpm); this ticket adds the 13,000/15,000 ft
+A single-point card already read 14,000 ft (74 KIAS, ±35%, ~116 fpm; now flown at 72 KIAS, ~120); this ticket adds the 13,000/15,000 ft
 bracket at 72 KIAS (160 / 80 fpm, both models). The model's 100 fpm line sits near 14,500 ft, ~500 ft above the
 book. With the bracket in place the 50 fpm floor cannot bite, so the card asserts only the 200 fpm top of the band.
