@@ -1197,7 +1197,7 @@ function startDrills(mission) {
   if (mission.shortTakeoff) loadDrill(mission, stoLib, 'shortTakeoff', (lib) => { stoLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.shortTakeoff = lib.createShortTakeoff(runwayEnd(mission.airport, mission.rwy), mission.hot); sim.brakesOn = true; refreshWeather(); } });
   if (mission.wake) loadDrill(mission, wakeLib, 'wake', (lib) => { wakeLib = lib; if (sim.aircraftKey === mission.aircraft) sim.wake = lib.createWake(runwayEnd(mission.airport, mission.rwy)); });
   if (mission.upset) loadDrill(mission, upLib, 'upset', (lib) => { upLib = lib; sim.upset = lib.createUpset(mission.upset); });
-  if (mission.slowFlight) loadDrill(mission, sfLib, 'slowFlight', (lib) => { sfLib = lib; if (sim.aircraftKey === mission.aircraft) sim.slowFlight = lib.createSlowFlight(); });
+  if (mission.slowFlight) loadDrill(mission, sfLib, 'slowFlight', (lib) => { sfLib = lib; if (sim.aircraftKey === mission.aircraft) lib.slowSimStep(sim.slowFlight = lib.createSlowFlight(), sim, 0, false); }) // one held step: its band and start from the arming frame (0243: the chunk can now land just before a frame);
   if (mission.emergencyDescent) loadDrill(mission, edLib, 'emergencyDescent', (lib) => { edLib = lib; if (sim.aircraftKey === mission.aircraft) sim.emergencyDescent = lib.createEmergencyDescent(); });
   if (mission.steepTurns) loadDrill(mission, stLib, 'steepTurns', (lib) => { stLib = lib; sim.steepTurns = lib.createSteepTurns(); });
   // Turns around a point (0211), the rectangular course (0223) and S-turns (0224): the scenario wind is currentWeather()'s while it flies; the poles go in the scene.
