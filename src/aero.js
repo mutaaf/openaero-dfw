@@ -210,6 +210,13 @@ export function takeoffCalloutIndex(iasKts, vsiFpm, aglFt, vrKts, lastIdx, twoCr
 }
 
 // Warning logic shared by the banners.
+// A banner once raised stays up BANNER_HOLD_S after its condition last held (0246): a speed or sink rate
+// riding a threshold in gusts would otherwise flicker it every physics step, far past WCAG 2.3.1's three
+// flashes a second. With every "on" at least 0.5 s long, it can blink at most twice a second.
+export const BANNER_HOLD_S = 0.5;
+// The time the banner's condition last held (pass it back each step), and whether it shows now.
+export const bannerLastOn = (on, lastT, t) => (on ? t : lastT);
+export const bannerShown = (lastT, t) => t >= lastT && t - lastT < BANNER_HOLD_S;
 export function isStallWarning(iasKts, stallCleanKts, onGround) {
   return iasKts < stallCleanKts && !onGround;
 }

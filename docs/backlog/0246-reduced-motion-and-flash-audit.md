@@ -46,19 +46,20 @@ pair of opposing luminance changes, so a blink at f Hz is f flashes a second.
 | Source | Rate | Screen share | Reduced motion | Held by |
 |---|---|---|---|---|
 | Approach-light sequenced flashers (runwayLights.js) | 2 Hz per lamp (`FLASHER_HZ`; FAA: twice a second) | a few px points per lamp, a thin line at 4 NM | steady at 0.7 (`uFlash` 0, `api.flash`) | flashRates.test.js, flashers(.mobile).spec.js |
-| Overspeed IAS box amber (main.js drawTape) | 2 Hz (`OVERSPEED_FLASH_MS` 250 on / 250 off) | one 56x22 px box | steady amber | flashRates.test.js |
+| Overspeed IAS box amber (main.js drawTape) | 2 Hz (`OVERSPEED_FLASH_MS` 250 on / 250 off) | one 44x22 px box (1.25x with Large text) | steady amber | flashRates.test.js |
 | Star twinkle (skyDome.js) | 1.0-2.7 Hz sinusoid, ±35% (`TWINKLE_RAD_S`) | single points | off (`uTwinkle` 0) | flashRates.test.js |
 | Thunderstorm lightning (precip.js) | one 0.7 s rise-and-decay every 8-25 s | full-screen haze, 45% to white at peak | none (no flashes) | flashRates.test.js, precip.test.js |
 | CSS `animate-pulse` (alert banners, live dots) | Tailwind's 2 s opacity pulse, 0.5 Hz | banners | `animation: none` (styles.css) | flashRates.test.js, accessibility.spec.js |
+| Stall and master warning banners (main.js) | **were** toggled every physics step on bare thresholds (IAS < stall-warning speed, RA < 450 ft and sink > 1,400 fpm): a gusty reading could flicker them far past 3 Hz. Now held 0.5 s once up (`BANNER_HOLD_S`, aero.js `bannerShown`): ≤ 2 Hz | a wide banner | CSS pulse stops; the hold is the same | flashRates.test.js |
 | Buffet cue (buffet.js) | camera shake by AoA, no blink | whole view | no shake; a steady amber edge by intensity | buffet.spec.js |
 | Touchdown puffs (touchdownFeel.js) | once per touchdown | small | none | touchdownFeel.spec.js |
 | Ghost of the best landing (ghost.js) | a fade, no blink | the airplane's size | reads the media query | ghost.js |
 | Haptics / gamepad rumble | not visual | - | alert pulses skipped | haptics, gamepadRumble specs |
 
-No GPWS/stall banner blinks in JS: the banners are shown steady and only CSS-pulse (0.5 Hz). The
+The banners' only blink of their own is the CSS pulse (0.5 Hz); the flicker above was found by the physics panel and fixed here. The
 prop disc spins at 30-110 rad/s by design (a blur, not a luminance flash). Nothing else blinks.
 
-Finding: every effect already met the rule (the flashers' `uFlash` 0 under reduced motion dates from 0011's lights); this ticket names each rate as a constant the effect itself uses and adds the cards that hold them.
+Finding: every effect but the banners' threshold flicker already met the rule (the flashers' `uFlash` 0 under reduced motion dates from 0011's lights); this ticket names each rate as a constant the effect itself uses and adds the cards that hold them.
 
 Limit (pre-existing, not changed here): main.js reads `prefers-reduced-motion` once at load, so the flashers, twinkle, lightning and buffet follow a mid-session change of the OS setting only after a reload (the CSS rule follows it live).
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { FLASHER_HZ, createRunwayLights } from '../../src/runwayLights.js';
 import { TWINKLE_RAD_S } from '../../src/skyDome.js';
-import { OVERSPEED_FLASH_MS } from '../../src/aero.js';
+import { OVERSPEED_FLASH_MS, BANNER_HOLD_S, bannerLastOn, bannerShown } from '../../src/aero.js';
 import { nextFlashGapS, flashLevel, FLASH_S } from '../../src/precip.js';
 
 // Ticket 0246: nothing on the page blinks faster than WCAG 2.3.1's three flashes in any one second
@@ -66,5 +66,39 @@ describe('reduced motion: the flashers burn steady (0246)', () => {
   it('steady with reduced motion, sequenced without', () => {
     expect(lights(true).flash).toBe(0);
     expect(lights(false).flash).toBe(1);
+  });
+});
+
+describe('warning banners cannot flicker (0246, the physics panel)', () => {
+  it('a condition toggling every physics step holds the banner up: at most one on/off per BANNER_HOLD_S', () => {
+    expect(1 / (2 * BANNER_HOLD_S)).toBeLessThanOrEqual(WCAG_MAX_HZ);
+    let last = -1, shown = false, changes = 0;
+    const dt = 1 / 180;
+    for (let k = 0; k * dt < 10; k++) {
+      const t = k * dt;
+      // A stall-warning speed riding the line in gusts: on and off on alternate steps for 3 s, then
+      // a burst of single-step blips 0.2 s apart, then clear.
+      const on = t < 3 ? k % 2 === 0 : t < 6 ? (k % 36 === 0) : false;
+      last = bannerLastOn(on, last, t);
+      const s = bannerShown(last, t);
+      if (s !== shown) { changes++; shown = s; }
+    }
+    // Steady through the chatter and the blips (0.2 s gaps < 0.5 s hold), then one drop: 2 changes in 10 s.
+    expect(changes).toBe(2);
+    expect(shown).toBe(false);
+  });
+
+  it('shows at once, drops BANNER_HOLD_S after the condition clears, and a later flight starts clear', () => {
+    expect(bannerShown(bannerLastOn(true, -1, 0), 0)).toBe(true);
+    expect(bannerShown(2, 2 + BANNER_HOLD_S - 0.01)).toBe(true);
+    expect(bannerShown(2, 2 + BANNER_HOLD_S)).toBe(false);
+    expect(bannerShown(-1, 0)).toBe(false); // a fresh flight (main.js resets the times to -1)
+    expect(bannerShown(40, 0.1)).toBe(false); // sim time restarted under an old time
+  });
+
+  it('main.js drives both banners through the hold', () => {
+    const src = read('src/main.js');
+    expect(src).toContain("classList.toggle('hidden', !bannerShown(sim.stallOnT, sim.simTime))");
+    expect(src).toContain("banner.classList.toggle('hidden', !bannerShown(sim.alertOnT, sim.simTime))");
   });
 });

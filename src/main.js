@@ -35,7 +35,7 @@ import { airAt, isaDeviationC, tasFromIas, densityAltitudeFt, thinAir } from './
 import {
   headingError, isStallWarning, isGpwsWarning, isGearWarning, stallWarningKts,
   stabilizedGate, gateStep, gateVsStep, isImc, ilsDots, LOC_DOT_DEG, GS_DOT_DEG, GATE_VMC_FT, GATE_IMC_FT, stallAoaDeg, vrefFor, vrFor, landingFlaps,
-  takeoffCalloutIndex, TAKEOFF_CALLOUTS, TAKEOFF_CALLOUT_HUD, TAKEOFF_CALLOUT_HUD_PLAIN, speedLimitKts, overspeedStep, OVERSPEED_FLASH_MS, stallSpeedKts,
+  takeoffCalloutIndex, TAKEOFF_CALLOUTS, TAKEOFF_CALLOUT_HUD, TAKEOFF_CALLOUT_HUD_PLAIN, speedLimitKts, overspeedStep, OVERSPEED_FLASH_MS, bannerLastOn, bannerShown, stallSpeedKts,
 } from './aero.js';
 import {
   ASSIST_LEVELS, DEFAULT_ASSIST, assistConfig, createAssistState, resetAssistState, shapeControls, slewRudder,
@@ -97,7 +97,7 @@ const sim = {
   // Systems (systems.js): the levers above are commands; gearPos/flapDeg/brakePress/
   // reverserPos are where things are. autobrake 0 OFF, 1–3, 4 MAX; reverseCmd the reverse levers.
   autobrake: 0, reverseCmd: false,
-  speedLimitKts: null, overspeed: false, // the flaps' / VMO limit and its warning latch (0127)
+  speedLimitKts: null, overspeed: false, stallOnT: -1, alertOnT: -1, // the flaps' / VMO limit and its warning latch (0127)
   stallKts: null, // the 1 g stall speed for where the flaps are, the tape's red band (0128)
   groundY: 0, // terrain height under the aircraft (terrain.js), sim Y
   // Air (atmosphere.js): y = 0 is KDFW's elevation; ISA + the METAR's temperature/altimeter
@@ -2197,7 +2197,9 @@ function integrateSubStep(dt) {
   const stallWarning = isStallWarning(sim.iasKts, stallWarningKts(spec, sim.flapPos ?? sim.flapsIndex), sim.onGround);
   const gpwsWarning = isGpwsWarning(sim.raFt, sim.vsiFpm, sim.onGround);
   const gearWarning = !gpwsWarning && isGearWarning(sim.raFt, sim.vsiFpm, gearLocked(sim), sim.onGround);
-  byId('stallAlertBanner').classList.toggle('hidden', !stallWarning);
+  // The banners hold 0.5 s once up (0246, aero.js BANNER_HOLD_S): no flicker on a gusty threshold.
+  sim.stallOnT = bannerLastOn(stallWarning, sim.stallOnT, sim.simTime);
+  byId('stallAlertBanner').classList.toggle('hidden', !bannerShown(sim.stallOnT, sim.simTime));
   const quiet = sim.simTime - sim.tdT < 0.5;
   if (stallEdge(stallWarning, sim.simTime) && !quiet) hapt(alertPattern('stall', reducedMotion));
   if (pullEdge(gpwsWarning, sim.simTime) && !quiet) hapt(alertPattern('pullup', reducedMotion));
@@ -2207,9 +2209,10 @@ function integrateSubStep(dt) {
   const rto = sim.rto, kid = sim.assist === 'kid', fire = rto?.phase === 'fire' && (kid ? sim.simTime - rto.t0 < 2 : rto.idleS === null);
   // The windshear warning (0112), its first 6 s.
   const shear = sim.windshear?.phase === 'warning' && sim.simTime - sim.windshear.warnT < 6;
-  banner.classList.toggle('hidden', !gpwsWarning && !gearWarning && !fire && !shear);
+  sim.alertOnT = bannerLastOn(gpwsWarning || gearWarning || fire || shear, sim.alertOnT, sim.simTime);
+  banner.classList.toggle('hidden', !bannerShown(sim.alertOnT, sim.simTime));
   const bannerText = fire ? (kid ? 'ENGINE FIRE' : 'ENGINE FIRE — IDLE, BRAKES') : shear ? (kid ? 'WINDSHEAR' : 'WINDSHEAR — MAX THRUST, PITCH 15°') : gearWarning ? 'TOO LOW — GEAR' : 'PULL UP — TERRAIN AHEAD';
-  if (banner.textContent !== bannerText) banner.textContent = bannerText;
+  if (sim.alertOnT === sim.simTime && banner.textContent !== bannerText) banner.textContent = bannerText; // the held tail keeps its words
   // Spoken once per descent below 500 ft (GPWS mode 4A).
   if (gearWarning && !sim.gearWarned) { sim.gearWarned = true; audio?.callout('too low, gear'); }
   else if (!gearWarning && sim.raFt > 600) sim.gearWarned = false;
@@ -3017,6 +3020,7 @@ function loadScenario(key, final = null) {
   sim.autobrake = mission.kind === 'final' && systemsOf(sim.spec).autobrake ? 2 : 0;
   sim.gearWarned = false;
   sim.overspeed = false;
+  sim.stallOnT = sim.alertOnT = -1; // no banner held over from the last flight (0246)
   seedSystems(sim.spec, sim);
   sim.groundY = ground.heightAt(sim.pos.x, sim.pos.z);
   // Airborne spawns fly their speed through the air: the wind adds to the ground velocity
