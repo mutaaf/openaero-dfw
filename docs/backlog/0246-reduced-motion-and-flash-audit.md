@@ -1,12 +1,12 @@
 ---
 id: 0246
 title: Flashing lights and screen effects obey prefers-reduced-motion and the WCAG 3-flashes rule
-status: ready
+status: shipped
 priority: P2
 size: S
 lens: accessibility
 created: 2026-12-14
-pr:
+pr: 391
 ---
 
 ## Why
@@ -27,14 +27,35 @@ the flashers (touchdownFeel.js already drops its puffs; the lights have no such 
 3. A unit test holds each blinker's rate ≤ 3 Hz.
 
 ## Acceptance criteria
-- [ ] No element on the page blinks faster than 3 Hz (unit card over the constants).
-- [ ] With reduced motion on, the flasher lights render steady (e2e reads the light shader time
+- [x] No element on the page blinks faster than 3 Hz (unit card over the constants).
+- [x] With reduced motion on, the flasher lights render steady (e2e reads the light shader time
       uniform or the debug snapshot), and the first-seconds coach still reads.
-- [ ] Reduced motion off: lights unchanged (a pixel/uniform check).
-- [ ] Works at 390x844 touch and 1280x720.
+- [x] Reduced motion off: lights unchanged (a pixel/uniform check).
+- [x] Works at 390x844 touch and 1280x720.
 
 ## Test plan
 Unit: rate constants. e2e with `page.emulateMedia({ reducedMotion: 'reduce' })` on a 4 NM final at night.
 
 ## Out of scope
 New effects; sound.
+
+## Builder note (2026-12-14): the audit
+Every source of flashing or sudden change in `src/`, `index.html` and `styles.css`. A WCAG flash is a
+pair of opposing luminance changes, so a blink at f Hz is f flashes a second.
+
+| Source | Rate | Screen share | Reduced motion | Held by |
+|---|---|---|---|---|
+| Approach-light sequenced flashers (runwayLights.js) | 2 Hz per lamp (`FLASHER_HZ`; FAA: twice a second) | a few px points per lamp, a thin line at 4 NM | steady at 0.7 (`uFlash` 0, `api.flash`) | flashRates.test.js, flashers(.mobile).spec.js |
+| Overspeed IAS box amber (main.js drawTape) | 2 Hz (`OVERSPEED_FLASH_MS` 250 on / 250 off) | one 56x22 px box | steady amber | flashRates.test.js |
+| Star twinkle (skyDome.js) | 1.0-2.7 Hz sinusoid, ±35% (`TWINKLE_RAD_S`) | single points | off (`uTwinkle` 0) | flashRates.test.js |
+| Thunderstorm lightning (precip.js) | one 0.7 s rise-and-decay every 8-25 s | full-screen haze, 45% to white at peak | none (no flashes) | flashRates.test.js, precip.test.js |
+| CSS `animate-pulse` (alert banners, live dots) | Tailwind's 2 s opacity pulse, 0.5 Hz | banners | `animation: none` (styles.css) | flashRates.test.js, accessibility.spec.js |
+| Buffet cue (buffet.js) | camera shake by AoA, no blink | whole view | no shake; a steady amber edge by intensity | buffet.spec.js |
+| Touchdown puffs (touchdownFeel.js) | once per touchdown | small | none | touchdownFeel.spec.js |
+| Ghost of the best landing (ghost.js) | a fade, no blink | the airplane's size | reads the media query | ghost.js |
+| Haptics / gamepad rumble | not visual | - | alert pulses skipped | haptics, gamepadRumble specs |
+
+No GPWS/stall banner blinks in JS: the banners are shown steady and only CSS-pulse (0.5 Hz). The
+prop disc spins at 30-110 rad/s by design (a blur, not a luminance flash). Nothing else blinks.
+
+Finding: every effect already met the rule (the flashers' `uFlash` 0 under reduced motion dates from 0011's lights); this ticket names each rate as a constant the effect itself uses and adds the cards that hold them.

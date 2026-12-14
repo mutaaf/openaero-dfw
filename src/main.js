@@ -35,7 +35,7 @@ import { airAt, isaDeviationC, tasFromIas, densityAltitudeFt, thinAir } from './
 import {
   headingError, isStallWarning, isGpwsWarning, isGearWarning, stallWarningKts,
   stabilizedGate, gateStep, gateVsStep, isImc, ilsDots, LOC_DOT_DEG, GS_DOT_DEG, GATE_VMC_FT, GATE_IMC_FT, stallAoaDeg, vrefFor, vrFor, landingFlaps,
-  takeoffCalloutIndex, TAKEOFF_CALLOUTS, TAKEOFF_CALLOUT_HUD, TAKEOFF_CALLOUT_HUD_PLAIN, speedLimitKts, overspeedStep, stallSpeedKts,
+  takeoffCalloutIndex, TAKEOFF_CALLOUTS, TAKEOFF_CALLOUT_HUD, TAKEOFF_CALLOUT_HUD_PLAIN, speedLimitKts, overspeedStep, OVERSPEED_FLASH_MS, stallSpeedKts,
 } from './aero.js';
 import {
   ASSIST_LEVELS, DEFAULT_ASSIST, assistConfig, createAssistState, resetAssistState, shapeControls, slewRudder,
@@ -2373,7 +2373,7 @@ function drawTape(x, y, side, value, pxPerUnit, minor, major, warn = false, clea
   const bw = side < 0 ? 44 : 56;
   const bx = side < 0 ? x - 8 - bw : x + 8;
   // An overspeed (0127) turns the box amber, flashing twice a second (steady for reduced motion).
-  const amber = warn && (reducedMotion || (performance.now() / 250 | 0) % 2 === 0);
+  const amber = warn && (reducedMotion || (performance.now() / OVERSPEED_FLASH_MS | 0) % 2 === 0);
   hudCtx.fillStyle = 'rgba(2, 6, 23, 0.7)';
   hudCtx.strokeStyle = amber ? '#f59e0b' : '#38bdf8';
   hudCtx.beginPath();
