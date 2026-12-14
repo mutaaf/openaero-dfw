@@ -59,3 +59,7 @@ No GPWS/stall banner blinks in JS: the banners are shown steady and only CSS-pul
 prop disc spins at 30-110 rad/s by design (a blur, not a luminance flash). Nothing else blinks.
 
 Finding: every effect already met the rule (the flashers' `uFlash` 0 under reduced motion dates from 0011's lights); this ticket names each rate as a constant the effect itself uses and adds the cards that hold them.
+
+Limit (pre-existing, not changed here): main.js reads `prefers-reduced-motion` once at load, so the flashers, twinkle, lightning and buffet follow a mid-session change of the OS setting only after a reload (the CSS rule follows it live).
+
+e2e: `flashers.mobile.spec.js` (390x844 touch, reduce: steady, coach reads); `night.spec.js`'s 35C night ILS test (1280x720, no preference: sequenced).

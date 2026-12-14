@@ -100,6 +100,8 @@ test('the KDFW 35C night ILS flies at night with the lights showing, and the nex
   await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
   expect((await snap(page)).mission).toBe('kdfw_35c_night');
   await expect.poll(async () => (await snap(page)).sky.runwayLights, { timeout: 15_000 }).toBeGreaterThan(5000);
+  // No reduced-motion preference: the approach lights' flashers sequence (0246; steady with it: flashers.mobile.spec.js).
+  expect(await page.evaluate(() => window.openaeroRunwayLights.flash)).toBe(1);
   // Paused near the 4 NM spawn, inside the page, so the lit and dark frames are the same scene
   // wherever the runner is: flying on, the PAPIs and the runway fill the band and the dark
   // count climbs (~250 at 500 ft, ~440 at 160 ft here; a slow CI runner read >= 450, 2026-11-23).
