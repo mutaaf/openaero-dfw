@@ -103,6 +103,21 @@ export function ilsBarOffsetPx(dots, pxPerDot = ILS_PX_PER_DOT, maxDots = ILS_MA
   return Math.max(-maxDots, Math.min(maxDots, dots)) * pxPerDot;
 }
 
+// The speed bug's "SPD nnn" label (0245): right-aligned at the speed tape's edge, its baseline SPD_LABEL_DY
+// under the tape's middle, 11 px bold monospace in the bug's magenta, on a near-opaque plate in the readout
+// box's navy so it reads >= 4.5:1 over any imagery (white roofs, tan fields, water: tests/unit/hudLayout.test.js).
+// The plate spans the text's measured width + 3 px left, 2 px right, cap top - 2 to baseline + 3 (no descenders).
+export const SPD_LABEL_DY = 106;
+export const SPD_COLOR = '#e879f9';
+export const SPD_PLATE = 'rgba(2, 6, 23, 0.85)';
+export function spdLabelRect(x, cy, textW, out = {}) {
+  out.x = x - textW - 3;
+  out.y = cy + SPD_LABEL_DY - 10;
+  out.w = textW + 5;
+  out.h = 13;
+  return out;
+}
+
 // The takeoff callout's word box (0035): 26 px tall, 232 px wide (24 characters of bold
 // 15 px monospace), centred, just under the heading box. On the roll the horizon is at cy
 // and rotating moves it down, so the word stays in the sky; it fits between the tapes.

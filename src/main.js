@@ -54,7 +54,7 @@ import { TICK, touchdownPattern, alertPattern, createAlertEdge, buzz, hapticsSup
 import {
   headingBoxTop, HEADING_BOX_H, takeoffCallTop, TAKEOFF_CALL_H, TAKEOFF_CALL_W, cameraFovDeg,
   windBoxRect, altCaptionRect, ALT_CAPTION_H, speedTapeX, altTapeX, ALT_BOX, windArrowDeg, windReadout, nearRunwayForWind, fixed1, speedLimitBand,
-  ilsBarOffsetPx, ILS_PX_PER_DOT, ILS_MAX_DOTS, ILS_BOX_HALF, coachOverHud, hudScale,
+  ilsBarOffsetPx, ILS_PX_PER_DOT, ILS_MAX_DOTS, ILS_BOX_HALF, coachOverHud, hudScale, spdLabelRect, SPD_LABEL_DY, SPD_COLOR, SPD_PLATE,
 } from './hudLayout.js';
 import { stepFlightModel, trimThrottle, dihedralAileron, rollHoldScale } from './flightModel.js';
 import { radioAltitudeM } from './gear.js';
@@ -2592,6 +2592,8 @@ function hudProject(p, w, h) {
 
 // Target speed (Vref + 5, + half the gust factor on a gusty day (0219); the short-field lesson's 61) on the speed tape (0073): a magenta bug and its band, Vref to
 // the bug + 5, the speeds a stable approach lives in; the bug parks at the tape's end when off scale.
+const _spdLabel = {};
+let spdLabelLen = 0, spdLabelW = 0;
 function drawSpeedBug(x, y) {
   const target = coachKts(); // the coach's target: 0181's short field flies the POH's 61
   const off = (target - sim.iasKts) * 2;
@@ -2600,13 +2602,19 @@ function drawSpeedBug(x, y) {
   const top = THREE.MathUtils.clamp(y - (target + 5 - sim.iasKts) * 2, y - 90, y + 90);
   const bot = THREE.MathUtils.clamp(y - (target - 5 - coachGustKts() - sim.iasKts) * 2, y - 90, y + 90); // 0219: on a gusty day down to Vref, the coach's slow
   hudCtx.fillRect(x - 3, top, 3, bot - top);
-  hudCtx.fillStyle = '#e879f9';
+  hudCtx.fillStyle = SPD_COLOR;
   hudCtx.beginPath();
   hudCtx.moveTo(x, by); hudCtx.lineTo(x + 9, by - 6); hudCtx.lineTo(x + 9, by + 6); hudCtx.closePath();
   hudCtx.fill();
   hudCtx.font = 'bold 11px monospace';
+  const label = `SPD ${Math.round(target)}`;
+  if (label.length !== spdLabelLen) { spdLabelLen = label.length; spdLabelW = hudCtx.measureText(label).width; } // monospace: the width follows the length
+  const r = spdLabelRect(x, y, spdLabelW, _spdLabel); // 0245: a plate it can't lose over bright imagery (4.5:1)
+  hudCtx.fillStyle = SPD_PLATE;
+  hudCtx.fillRect(r.x, r.y, r.w, r.h);
+  hudCtx.fillStyle = SPD_COLOR;
   hudCtx.textAlign = 'right';
-  hudCtx.fillText(`SPD ${Math.round(target)}`, x, y + 106);
+  hudCtx.fillText(label, x, y + SPD_LABEL_DY);
   hudCtx.textAlign = 'left';
 }
 
