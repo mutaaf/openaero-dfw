@@ -18,7 +18,10 @@ describe('flash rates stay at or under 3 Hz (0246)', () => {
   it('the approach lights\' sequenced flashers fire twice a second (FAA: 2 per second), and the shader uses that rate', () => {
     expect(FLASHER_HZ).toBeLessThanOrEqual(WCAG_MAX_HZ);
     expect(FLASHER_HZ).toBe(2);
-    expect(read('src/runwayLights.js')).toContain('fract(uTime * ${FLASHER_HZ.toFixed(1)})');
+    const src = read('src/runwayLights.js');
+    expect(src).toContain('fract(uTime * ${FLASHER_HZ.toFixed(1)})');
+    // uFlash 0 (reduced motion) leaves a constant 0.7: no pulse term reaches the lamp.
+    expect(src).toContain('float a = mix(0.7, pulse, uFlash);');
   });
 
   it('the IAS box\'s overspeed flash is 2 Hz, and main.js draws it from the constant', () => {
