@@ -188,6 +188,11 @@ export function layoutRunwayLights(runways, endById) {
   return out;
 }
 
+// The sequenced flashers' rate (0246): each lamp fires FLASHER_HZ times a second, under WCAG 2.3.1's
+// three flashes (and the FAA's twice a second for ALSF/MALSR sequenced flashers, AC 150/5345-51).
+// prefers-reduced-motion: uFlash 0, every flasher burns steady at 0.7 (api.flash reads it).
+export const FLASHER_HZ = 2;
+
 const VERT = /* glsl */`
 attribute vec3 aCol;
 attribute vec2 aDir;
@@ -206,8 +211,8 @@ void main() {
   float on = 0.18 + 0.82 * uNight;
   float size = mix(2.2, 5.0, uNight);
   if (aKind > 4.5 && aKind < 5.5) {
-    // Sequenced flashers: one runs from the outer end to the threshold every 0.5 s.
-    float t = fract(uTime * 2.0);
+    // Sequenced flashers: one runs from the outer end to the threshold every 1 / FLASHER_HZ s.
+    float t = fract(uTime * ${FLASHER_HZ.toFixed(1)});
     float pulse = 1.0 - smoothstep(0.0, 0.05, abs(t - aPhase * 0.95));
     float a = mix(0.7, pulse, uFlash);
     on *= a * 1.6;
@@ -298,6 +303,7 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
   const api = {
     points: group,
     count: all.length,
+    get flash() { return uniforms.uFlash.value; }, // 0: steady (reduced motion), 1: sequenced (0246)
     get signs() { return signs?.count ?? 0; },
     // Re-seat on the terrain once the elevation grid arrives.
     reseat() {

@@ -83,6 +83,9 @@ export function speedLimitKts(spec, flapDeg) {
 // The overspeed warning's latch: on above the limit, off only OVERSPEED_REARM_KTS below it, so a
 // speed riding the line is called once (one caption, one spoken call), not every gust.
 export const OVERSPEED_REARM_KTS = 3;
+// The IAS box's amber flash (0246): on and off OVERSPEED_FLASH_MS each, 2 flashes a second, under
+// WCAG 2.3.1's three; steady under prefers-reduced-motion (main.js drawTape).
+export const OVERSPEED_FLASH_MS = 250;
 export const overspeedStep = (warned, iasKts, limitKts) =>
   limitKts !== null && iasKts > (warned ? limitKts - OVERSPEED_REARM_KTS : limitKts);
 
@@ -207,6 +210,13 @@ export function takeoffCalloutIndex(iasKts, vsiFpm, aglFt, vrKts, lastIdx, twoCr
 }
 
 // Warning logic shared by the banners.
+// A banner once raised stays up BANNER_HOLD_S after its condition last held (0246): a speed or sink rate
+// riding a threshold in gusts would otherwise flicker it every physics step, far past WCAG 2.3.1's three
+// flashes a second. With every "on" at least 0.5 s long, it can blink at most twice a second.
+export const BANNER_HOLD_S = 0.5;
+// The time the banner's condition last held (pass it back each step), and whether it shows now.
+export const bannerLastOn = (on, lastT, t) => (on ? t : lastT);
+export const bannerShown = (lastT, t) => t >= lastT && t - lastT < BANNER_HOLD_S;
 export function isStallWarning(iasKts, stallCleanKts, onGround) {
   return iasKts < stallCleanKts && !onGround;
 }

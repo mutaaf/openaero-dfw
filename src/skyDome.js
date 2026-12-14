@@ -87,6 +87,10 @@ void main() {
   gl_FragColor = vec4(col, edge);
 }`;
 
+// Star twinkle (0246): each star's brightness swings ±35% at TWINKLE_RAD_S[0]..[1] rad/s (~1-2.7 Hz),
+// under WCAG 2.3.1's three flashes a second; a point of light, and off under prefers-reduced-motion.
+export const TWINKLE_RAD_S = [6, 17];
+
 const STAR_VERT = /* glsl */`
 attribute float aMag;
 attribute vec3 aCol;
@@ -100,7 +104,7 @@ void main() {
   float flux = pow(2.512, -aMag);                          // brightness relative to mag 0
   float vis = clamp((uLimit - aMag) * 0.9, 0.0, 1.0);      // fade out below the sky's limit
   float seed = fract(sin(aMag * 91.7 + position.x * 0.013) * 4375.85);
-  float tw = 1.0 + uTwinkle * (1.0 - dir.y) * 0.35 * sin(uTime * (6.0 + seed * 11.0) + seed * 40.0);
+  float tw = 1.0 + uTwinkle * (1.0 - dir.y) * 0.35 * sin(uTime * (${TWINKLE_RAD_S[0].toFixed(1)} + seed * ${(TWINKLE_RAD_S[1] - TWINKLE_RAD_S[0]).toFixed(1)}) + seed * 40.0);
   gl_PointSize = uPx * clamp(2.2 + sqrt(flux) * 2.6, 2.2, 8.0);
   vA = clamp(0.35 + flux * 0.9, 0.0, 1.4) * vis * ext * tw;
   vCol = aCol;
