@@ -1,7 +1,7 @@
 ---
 id: 0241
 title: 737 one engine out at max continuous thrust drifts down to a cited level-off altitude (find the Boeing table first)
-status: proposed
+status: ready
 priority: P2
 size: M
 lens: authenticity
