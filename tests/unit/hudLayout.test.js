@@ -674,3 +674,51 @@ describe('hudScale big (0244): the Larger HUD text option', async () => {
     }
   });
 });
+
+// Ticket 0245: the speed bug's "SPD nnn" label sits on a plate it can't lose, so it reads >= 4.5:1
+// (WCAG relative luminance, invariant 7) whatever the imagery under the tape is.
+import { spdLabelRect, SPD_LABEL_DY, SPD_COLOR, SPD_PLATE, speedTapeX as spdTapeX } from '../../src/hudLayout.js';
+import { gateVerdictRect as gvr } from '../../src/gateVerdict.js';
+describe('speed bug label plate (0245)', () => {
+  const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const rgba = (c) => c.match(/[\d.]+/g).map(Number);
+  const lum = ([r, g, b]) => {
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const over = ([r, g, b, a], bg) => [r, g, b].map((v, i) => v * a + bg[i] * (1 - a));
+  // The imagery the Scout saw it lost on (2026-12-14), and the extremes.
+  const BACKDROPS = { 'white roof': [255, 255, 255], 'tan field': [210, 180, 140], 'pale concrete': [200, 200, 195], 'dark water': [20, 45, 70], black: [0, 0, 0] };
+
+  it('reads >= 4.5:1 on its plate over white roofs, tan fields and dark water', () => {
+    const plate = rgba(SPD_PLATE), fg = hex(SPD_COLOR);
+    expect(SPD_COLOR).toBe('#e879f9'); // the bug's own magenta, unchanged
+    for (const [name, bg] of Object.entries(BACKDROPS)) {
+      expect(ratio(fg, over(plate, bg)), name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('without the plate it failed over bright imagery (the bug the ticket filed)', () => {
+    const tape = [2, 6, 23, 0.3]; // drawTape's see-through strip ends above the label: this is the most it ever had
+    expect(ratio(hex(SPD_COLOR), over(tape, BACKDROPS['white roof']))).toBeLessThan(4.5);
+  });
+
+  it('wraps the text at the same anchor, clear of the tape and the gate verdict at every size', () => {
+    const r = spdLabelRect(64, 422, 46, {});
+    expect(r).toEqual({ x: 15, y: 422 + SPD_LABEL_DY - 10, w: 51, h: 13 });
+    expect(r.x + r.w - 64).toBe(2); // 2 px right of the right-aligned text's anchor
+    const out = {};
+    expect(spdLabelRect(0, 0, 10, out)).toBe(out); // no allocation when given a box
+    for (const [w, h] of [[320, 568], [360, 640], [375, 667], [390, 844], [1280, 720], [844, 390]]) {
+      const cx = w / 2, cy = h / 2, x = cx + spdTapeX(w);
+      const p = spdLabelRect(x, cy, 7 * 6.7, {}); // "SPD 155": 7 glyphs of 11 px bold monospace (~6.6 px)
+      expect(p.y, `${w}x${h} below the tape`).toBeGreaterThan(cy + 90);
+      expect(p.x, `${w}x${h} on screen`).toBeGreaterThanOrEqual(0);
+      expect(p.x, `${w}x${h} inside the tape's column`).toBeGreaterThanOrEqual(x - 60);
+      const g = gvr(w, h, 2, {});
+      const hit = p.x < g.x + g.w && g.x < p.x + p.w && p.y < g.y + g.h && g.y < p.y + p.h;
+      expect(hit, `${w}x${h} vs gate verdict`).toBe(false);
+    }
+  });
+});

@@ -773,7 +773,8 @@ src/haptics.js      phone haptics (0033): touchdownPattern by sink (landing.js's
                     with the API (main.js canBuzz), or once a pad that can rumble shows up (0228, gamepad.js); e2e haptics.mobile.spec.js stubs vibrate
 src/wakeLock.js     Screen Wake Lock while flying (not paused/hidden/modal/results), feature-
                     detected and silent; hiding the tab pauses the sim + audio (ticket 0032)
-src/hudLayout.js    canvas HUD geometry that depends on the screen (heading box clears the
+src/hudLayout.js    canvas HUD geometry that depends on the screen (the speed bug's SPD label plate, 0245: spdLabelRect,
+                    SPD_PLATE navy at 0.85 under the magenta, >= 4.5:1 over white imagery; e2e spdLabel.spec.js samples it; heading box clears the
                     phone's top bar in landscape; hudScale, 0218: on a touch screen whose short side is
                     over 600 px the HUD draws in a virtual w/s x h/s space under setTransform(s),
                     s = short side / 600 capped at 1.5, so an iPad's tapes are ~1.24 (mini) to 1.5x; 1 on every
@@ -1055,6 +1056,7 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-12-14 (0245): 198.00 kB (the SPD label's plate: its rect, measureText on a length change and the fill, +0.19 kB over main's 197.81).
 2026-12-13 (0243): 197.48 kB, 3.52 kB of headroom bought back with no behaviour change: the landing coach's words and state
 machine (coach.js, −1.45 kB; its boot half is coachPrefs.js) and sound (audio.js, −1.2 kB) are lazy chunks fetched at boot, the
 drills' ~24 import()s are one in drills.js's chunk (−0.67 kB: each import() costs its hashed file name twice, which gzip cannot

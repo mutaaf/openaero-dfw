@@ -35,7 +35,7 @@ function expectClear({ coach, skip, skipHit, deck, w, h, k }, label) {
     'speed tape': { l: cx - 191 * k, r: cx - 131 * k, t: cy - 90 * k, b: cy + 90 * k },
     'altitude tape': { l: cx + 130 * k, r: cx + 194 * k, t: cy - 90 * k, b: cy + 90 * k },
     'gate verdict': { l: cx - 120 * k, r: cx + 120 * k, t: cy + 76 * k, b: cy + 132 * k },
-    'SPD label': { l: cx - 191 * k, r: cx - 131 * k, t: cy + 96 * k, b: cy + 109 * k },
+    'SPD label': { l: cx - 191 * k, r: cx - 129 * k, t: cy + 96 * k, b: cy + 109 * k }, // its plate (0245): 2 px past the anchor
     'horizon band': { l: 0, r: w, t: cy, b: cy + 0.12 * h },
   };
   for (const [name, box] of Object.entries(keepOut)) expect(meets(coach, box), `${label}: coach on the ${name}`).toBe(false);

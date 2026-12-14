@@ -1,12 +1,12 @@
 ---
 id: 0245
 title: The speed bug's "SPD nnn" label is readable over any imagery (plate or outline, 4.5:1)
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: accessibility
 created: 2026-12-14
-pr:
+pr: 390
 ---
 
 ## Why
@@ -24,12 +24,12 @@ Give the label a backing it can't lose: a rounded plate in the tape's own backin
 Touches `src/main.js` (the one function) and, if a pure helper is wanted, `src/hudLayout.js`.
 
 ## Acceptance criteria
-- [ ] The label's pixels over a white-roof, a dark-water and a tan-field background all measure
+- [x] The label's pixels over a white-roof, a dark-water and a tan-field background all measure
       ≥ 4.5:1 (WCAG relative luminance) against the plate/outline, computed in a unit test from the
       colours chosen, and by one pixel-sampled e2e on a real frame.
-- [ ] Same label text, same anchor, same bug colour; no overlap with the tape, EICAS or coach at
+- [x] Same label text, same anchor, same bug colour; no overlap with the tape, EICAS or coach at
       390x844 touch, 1280x720, and the HUD Large option (0244).
-- [ ] No per-frame allocation added (reuse the context; no new arrays/strings per frame beyond
+- [x] No per-frame allocation added (reuse the context; no new arrays/strings per frame beyond
       the template string already there).
 
 ## Test plan
