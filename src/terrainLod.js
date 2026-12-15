@@ -8,10 +8,13 @@ import { esriTileUrl } from './geo.js';
 import { patchNightGround } from './nightGround.js';
 import {
   selectTiles, flatten, resolveVisible, tileBounds, segmentsForZoom, rootTiles, DEEP_MAX_TILES,
+  ancestorRect, colourGain,
 } from './tileTree.js';
 
 const MAX_CONCURRENT = 6;
-const CACHE_TILES = 260;         // meshes + textures kept around (~17 MB of 256² RGBA textures)
+// Meshes + textures kept around at z ≤ maxZoom: a 256² RGBA texture with mipmaps is ~350 kB of GPU
+// memory, so ~90 MB. Deep tiles (0249) are capped on their own (DEEP_MAX_TILES, ~22 MB more).
+const CACHE_TILES = 260;
 const RESELECT_EVERY_S = 0.2;
 const MIN_Y = -100, MAX_Y = 150; // sim-Y range of the metroplex terrain, for culling boxes
 
@@ -136,6 +139,7 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = anisotropy;
         if (tiles.get(key) !== t) { tex.dispose(); pump(); return; } // evicted meanwhile
+        if (t.z > maxZoom) matchColour(t, tex.image);
         t.mesh.material.map = tex;
         t.mesh.material.needsUpdate = true;
         t.ready = true;
@@ -165,6 +169,15 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
     }
   };
 
+  // 0249 panel: tint a deep tile to its base ancestor's mean colour over the same ground (tileTree.js
+  // colourGain), so Esri's z17-18 source does not show as a two-tone patchwork on the z16 around it.
+  const matchColour = (t, img) => {
+    const a = ancestorRect(t.z, t.x, t.y, maxZoom);
+    const base = tiles.get(`${maxZoom}/${a.x}/${a.y}`)?.mesh.material.map?.image;
+    const g = colourGain(base && meanRgb(base, a.sx * base.width / 256, a.sy * base.height / 256, a.size * base.width / 256), img && meanRgb(img, 0, 0, img.width));
+    t.gain = new THREE.Color(g[0], g[1], g[2]);
+    t.mesh.material.color.copy(tint).multiply(t.gain);
+  };
   const drop = (key, t) => {
     group.remove(t.mesh);
     t.mesh.geometry.dispose();
@@ -177,20 +190,20 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
     // loading or not (a late load finds its tile gone and disposes the texture).
     let deep = 0;
     for (const t of tiles.values()) if (t.z > maxZoom) deep++;
+    // With deep detail off this round (high, saver, stepped down) none of it is kept.
     for (const [key, t] of tiles) {
-      if (deep <= DEEP_MAX_TILES) break;
+      if (deepOn && deep <= DEEP_MAX_TILES) break;
       if (t.z > maxZoom && t.lastUsed < frame) { drop(key, t); deep--; }
     }
     stats.deep = deep;
     if (deep > stats.deepPeak) stats.deepPeak = deep;
-    if (tiles.size <= CACHE_TILES) return;
-    const old = [...tiles.entries()].filter(([, t]) => t.lastUsed < frame && !t.loading).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
-    for (let i = 0; i < old.length && tiles.size > CACHE_TILES; i++) {
-      const [key, t] = old[i];
-      drop(key, t);
-      if (t.z > maxZoom) stats.deep--;
-    }
+    // The LRU cap counts the z ≤ maxZoom tiles only: deep ones have their own, above.
+    let n = tiles.size - deep;
+    if (n <= CACHE_TILES) return;
+    const old = [...tiles.entries()].filter(([, t]) => t.z <= maxZoom && t.lastUsed < frame && !t.loading).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+    for (let i = 0; i < old.length && n > CACHE_TILES; i++, n--) drop(...old[i]);
   };
+  let deepOn = false;
 
   function update(dt, camera) {
     timer -= dt;
@@ -206,7 +219,8 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
       box.max.set(b.maxX, MAX_Y, b.maxZ);
       return frustum.intersectsBox(box);
     };
-    trees = selectTiles(cam, { groundY: ground.heightAt(cam.x, cam.z), maxZoom, deepZoom: deepOk() ? deepZoom : maxZoom, visible, roots });
+    deepOn = deepZoom > maxZoom && deepOk();
+    trees = selectTiles(cam, { groundY: ground.heightAt(cam.x, cam.z), maxZoom, deepZoom: deepOn ? deepZoom : maxZoom, visible, roots });
 
     // Keep (and load) every selected node and its ancestors: ancestors are the fallback
     // while finer imagery streams in. Coarse first, then nearest first.
@@ -262,6 +276,7 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
     tint.copy(c);
     for (const [, t] of tiles) {
       t.mesh.material.color.copy(tint);
+      if (t.gain) t.mesh.material.color.multiply(t.gain);
       if (t.mesh.userData.plain) t.mesh.material.color.multiply(_plain);
     }
   }
@@ -270,6 +285,20 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
 }
 
 const _plain = new THREE.Color(0x6b7350);
+
+// Mean RGB (0-255) of a square of an image, read through an 8x8 canvas; null if it cannot be read
+// (a cross-origin image without CORS taints the canvas).
+let _cx;
+function meanRgb(img, sx, sy, size) {
+  try {
+    _cx ||= Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d', { willReadFrequently: true });
+    _cx.clearRect(0, 0, 8, 8);
+    _cx.drawImage(img, sx, sy, size, size, 0, 0, 8, 8);
+    const d = _cx.getImageData(0, 0, 8, 8).data, m = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) { m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; }
+    return m.map((v) => v / 64);
+  } catch { return null; }
+}
 
 function dist2(b, cam) {
   const dx = b.cx - cam.x, dz = b.cz - cam.z;

@@ -466,12 +466,12 @@ function buildSatelliteTerrain() {
 
   // Esri satellite imagery, streamed by distance: ~2 m/px under the aircraft, coarse at the
   // horizon, ±60 km around DFW (terrainLod.js + tileTree.js). Low down, the ground near the
-  // aircraft goes one (phone) or two zoom levels deeper, unless resScale has stepped down or the
-  // battery saver is on (0249).
-  const phone = window.innerWidth < 700;
+  // aircraft goes one (phone, tablet) or two (computer) zoom levels deeper, unless resScale has
+  // stepped down or the battery saver is on (0249).
+  const phone = window.innerWidth < 700, maxZoom = phone ? 15 : 16;
   terrainLod = createTerrainLod({
     scene: terrainGroup, ground, renderOrder: GROUND_ORDER.imagery,
-    maxZoom: phone ? 15 : 16, deepZoom: phone ? 16 : 18, deepOk: () => !resScale.rung && !saver?.on,
+    maxZoom, deepZoom: maxZoom + (phone || touchOnly ? 1 : 2), deepOk: () => !resScale.rung && !saver?.on,
     anisotropy: Math.min(4, renderer?.capabilities.getMaxAnisotropy() || 1),
     sunDir: reliefSunDir(),
   });

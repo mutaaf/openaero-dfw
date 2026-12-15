@@ -10,8 +10,9 @@ export const PREFS_KEY = 'openaero_prefs_v1';
 export const SAVER_MAX_RATIO = 1;
 // Said under the toggle, with Options opened on the start screen, when Save-Data switched it on. Not a toast at Fly:
 // that overwrote the takeoff's density-altitude toast and covered the tapes in the busiest seconds (0238 panel).
-// Honest: downloads are unchanged, only the drawing is lighter.
-export const AUTO_TEXT = 'On because your browser asked to save data. It makes the game draw less; downloads stay the same.';
+// Honest: the drawing is lighter, and the only download it skips is the extra-sharp ground near the
+// aircraft low down (0249: terrainLod's deep tiles are off while the saver is on).
+export const AUTO_TEXT = 'On because your browser asked to save data. It makes the game draw less and skips the extra-sharp ground on final; other downloads stay the same.';
 
 // The cap: no more than ~30 drawn frames a second, whatever the screen's refresh. A display frame is drawn when it
 // is nearer to 1/30 s after the last drawn one than the next display frame would be: every second frame at 60 Hz,

@@ -109,7 +109,7 @@ test('Save-Data turns it on at boot and Options opens on why; a stored OFF wins 
   expect(await saverState(page)).toMatchObject({ on: true, auto: true });
   await expect(page.locator('#btnSaver')).toBeVisible(); // Options opened by itself
   await expect(page.locator('#btnSaver')).toHaveText('Battery saver: ON');
-  await expect(page.locator('#txtSaverWhy')).toHaveText(/browser asked to save data.*downloads stay the same/);
+  await expect(page.locator('#txtSaverWhy')).toHaveText(/browser asked to save data.*skips the extra-sharp ground on final; other downloads stay the same/);
   await page.locator('#btnStartFlight').click();
   await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
   await expect(page.locator('#toast')).not.toContainText('save data'); // nothing over the flight

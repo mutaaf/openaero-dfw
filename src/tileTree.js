@@ -139,3 +139,21 @@ export function segmentsForZoom(z) {
   if (z <= 13) return 2;
   return 4; // z14 ≈ 2 km tiles → 512 m; z15 → 256 m; z16 ≈ 500 m → 128 m
 }
+
+// Deep tile colour match (0249 panel): Esri's z17-18 imagery can come from another source or date
+// than its z16, so a deep tile is tinted, channel by channel, to its base ancestor's mean colour
+// over the same ground. A tint, not a sharpening: the detail is the deep tile's own.
+export const COLOUR_GAIN_MIN = 0.6;
+export const COLOUR_GAIN_MAX = 1.6;
+// Where tile z/x/y sits inside its ancestor at zoom az, in that ancestor's 256 px image.
+export function ancestorRect(z, x, y, az, px = 256) {
+  const dz = z - az, size = px >> dz;
+  const ax = x >> dz, ay = y >> dz;
+  return { x: ax, y: ay, sx: (x - (ax << dz)) * size, sy: (y - (ay << dz)) * size, size };
+}
+// Per-channel gain that brings `child`'s mean RGB to `parent`'s (both 0-255); [1,1,1] when either
+// sample is missing or blank.
+export function colourGain(parent, child) {
+  if (!parent || !child || child.some((c) => c < 1) || parent.some((c) => c < 1)) return [1, 1, 1];
+  return parent.map((p, i) => Math.min(COLOUR_GAIN_MAX, Math.max(COLOUR_GAIN_MIN, p / child[i])));
+}

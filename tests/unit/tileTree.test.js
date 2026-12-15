@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   rootTiles, tileBounds, distanceToTile, selectTiles, flatten, resolveVisible, segmentsForZoom,
   ROOT_ZOOM, MAX_ZOOM, COVER_M, DEEP_ZOOM, DEEP_RADIUS_M, DEEP_AGL_M, DEEP_MAX_TILES,
+  ancestorRect, colourGain, COLOUR_GAIN_MIN, COLOUR_GAIN_MAX,
 } from '../../src/tileTree.js';
 import { latLonToSimMeters } from '../../src/geo.js';
 
@@ -129,5 +130,23 @@ describe('selectTiles deep zoom near the aircraft (0249)', () => {
   it('does not refine deep tiles the caller says are out of view', () => {
     const ls = leaves(selectTiles(cam, { deepZoom: DEEP_ZOOM, visible: (b) => b.maxX < cam.x - 2000 }));
     expect(deep(ls)).toHaveLength(0);
+  });
+});
+
+// 0249 panel: Esri's z17-18 mosaic can differ in colour from its z16 (a different source/date), so a
+// deep tile is tinted to its base ancestor's mean colour over the same ground: no two-tone patchwork.
+describe('deep tile colour match (0249)', () => {
+  it('finds the pixel rect of a deep tile inside its base ancestor', () => {
+    expect(ancestorRect(18, 4 * 100 + 3, 4 * 200 + 1, 16)).toEqual({ x: 100, y: 200, sx: 192, sy: 64, size: 64 });
+    expect(ancestorRect(17, 2 * 7 + 1, 2 * 9, 16)).toEqual({ x: 7, y: 9, sx: 128, sy: 0, size: 128 });
+  });
+  it('gains each channel by parent / child, clamped, and leaves it alone with nothing to compare', () => {
+    const g = colourGain([100, 120, 80], [50, 120, 100]);
+    expect(g[0]).toBeCloseTo(COLOUR_GAIN_MAX, 6); // 2.0 clamps
+    expect(g[1]).toBeCloseTo(1, 6);
+    expect(g[2]).toBeCloseTo(0.8, 6);
+    expect(colourGain([10, 10, 10], [200, 200, 200])).toEqual([COLOUR_GAIN_MIN, COLOUR_GAIN_MIN, COLOUR_GAIN_MIN]);
+    expect(colourGain(null, [1, 2, 3])).toEqual([1, 1, 1]);
+    expect(colourGain([100, 100, 100], [0, 0, 0])).toEqual([1, 1, 1]); // a blank sample (no image): untouched
   });
 });
