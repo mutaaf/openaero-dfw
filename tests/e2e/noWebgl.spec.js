@@ -18,7 +18,7 @@ function collectPageErrors(page) {
 
 test.beforeEach(async ({ page }) => { await stubTiles(page); });
 
-for (const [w, h] of [[1280, 720], [390, 844]]) test(`no WebGL: the start screen says so and Fly is disabled at ${w}x${h} (0248)`, async ({ page }) => {
+for (const [w, h] of [[1280, 720], [390, 844], [568, 320]]) test(`no WebGL: the start screen says so and Fly is disabled at ${w}x${h} (0248)`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h });
   const errors = collectPageErrors(page);
   await page.goto(BASE);
