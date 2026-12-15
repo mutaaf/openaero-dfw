@@ -45,15 +45,41 @@ test('imagery blocked: the credit says unavailable, one toast, and a loaded tile
   expect(errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(e))).toEqual([]);
 });
 
+// 0249 rides on this flight (no new boot: CI time): low on the 4 NM final the ground near the
+// aircraft streams past the old z16 cap, the deep tiles in memory stay under their cap all the
+// way, and every tile still comes from the one imagery host.
 test('imagery working: the credit and the toast are unchanged after the first seconds of flight', async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const errors = collectErrors(page);
   await stubTiles(page);
-  await page.goto(BASE);
+  const hosts = new Set();
+  const zooms = new Set();
+  page.on('request', (r) => {
+    const u = new URL(r.url());
+    if (u.hostname !== 'localhost') hosts.add(u.host);
+    const m = u.pathname.match(/\/tile\/(\d+)\//);
+    if (m) zooms.add(Number(m[1]));
+  });
+  await page.goto(`${BASE}?debug`);
   await page.locator('#btnStartFlight').click();
   await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
-  await page.waitForTimeout(7000);
+  const terrain = () => page.evaluate(() => window.openaeroDebug().terrain);
+  const t0 = Date.now();
+  let peak = 0, finest = 0, cap = 0;
+  // At least the first 7 s of flight, and on until the sharper tiles have drawn (a slow runner).
+  while (Date.now() - t0 < 7000 || (finest <= 16 && Date.now() - t0 < 30_000)) {
+    const t = await terrain();
+    peak = Math.max(peak, t.deep, t.deepPeak, t.deepWantedPeak); // in memory, and asked for in one round
+    finest = Math.max(finest, t.finestZoom);
+    cap = t.deepCap;
+    await page.waitForTimeout(250);
+  }
   await expect(credit(page)).toHaveText(/^Satellite imagery © Esri/);
   await expect(page.locator('#toast')).not.toContainText('imagery');
+  expect(cap).toBeGreaterThan(0);
+  expect(peak, 'deep tiles in memory never exceed the cap').toBeLessThanOrEqual(cap);
+  expect(Math.max(...zooms), 'tiles past z16 near the aircraft on the final').toBeGreaterThan(16);
+  expect(finest).toBeGreaterThan(16);
+  expect([...hosts], 'no host but the imagery one (and the page itself)').toEqual(['server.arcgisonline.com']);
   expect(errors).toEqual([]);
 });

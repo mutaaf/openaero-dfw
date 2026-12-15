@@ -137,7 +137,7 @@ describe('battery saver (0238)', () => {
     expect(els.btnSaver.attrs['aria-pressed']).toBe('true');
     expect(els.txtSaverWhy.textContent).toBe(AUTO_TEXT);
     expect(AUTO_TEXT).toMatch(/browser asked to save data/);
-    expect(AUTO_TEXT).toMatch(/downloads stay the same/); // honest: the tiles are not cut
+    expect(AUTO_TEXT).toMatch(/skips the extra-sharp ground on final; other downloads stay the same/); // honest: only 0249's deep tiles are cut
     expect(AUTO_TEXT).not.toMatch(/\d+ ?%|hours?|minutes?/); // never claims a measured saving
     expect(loadSaverPref(st)).toBe(null); // nothing stored until the player chooses
     res.graceMs = Infinity;

@@ -15,6 +15,13 @@ export const MAX_ZOOM = 16;
 export const SPLIT_FACTOR = 2.0;
 // Root coverage: ±60 km around the KDFW origin (every airport, the whole imagery horizon).
 export const COVER_M = 60000;
+// Ticket 0249: below DEEP_AGL_M (1,500 ft) the tiles within DEEP_RADIUS_M of the camera may go
+// past the caller's maxZoom, to deepZoom (z18 ≈ 0.5 m/px at DFW), nearest first, never more than
+// DEEP_MAX_TILES of them: the last few hundred feet of a landing are flown over sharp ground.
+export const DEEP_ZOOM = 18;
+export const DEEP_RADIUS_M = 1500;
+export const DEEP_AGL_M = 457;
+export const DEEP_MAX_TILES = 64;
 
 export const tileKey = (z, x, y) => `${z}/${x}/${y}`;
 
@@ -53,20 +60,48 @@ export function distanceToTile(b, cam, groundY = 0) {
 
 // The selection as a tree: { z, x, y, key, children: [4 nodes] | null }.
 // `visible(bounds)` (optional) lets the caller veto splitting tiles outside the view.
-export function selectTiles(cam, { groundY = 0, maxZoom = MAX_ZOOM, splitFactor = SPLIT_FACTOR, visible = null, roots = rootTiles() } = {}) {
+// deepZoom > maxZoom (0249): low down, the nearest maxZoom leaves split on past it, within
+// deepRadiusM (horizontal) and at most deepMax deep nodes, so the cost stays bounded.
+export function selectTiles(cam, {
+  groundY = 0, maxZoom = MAX_ZOOM, splitFactor = SPLIT_FACTOR, visible = null, roots = rootTiles(),
+  deepZoom = maxZoom, deepMax = DEEP_MAX_TILES, deepRadiusM = DEEP_RADIUS_M, deepAglM = DEEP_AGL_M,
+} = {}) {
+  const deep = deepZoom > maxZoom && cam.y - groundY < deepAglM ? [] : null;
+  const split = (z, x, y, b) => {
+    const d = distanceToTile(b, cam, groundY);
+    return d < b.w * splitFactor && (!visible || visible(b)) ? d : -1;
+  };
+  const kids = (z, x, y, make) => [make(z + 1, 2 * x, 2 * y), make(z + 1, 2 * x + 1, 2 * y), make(z + 1, 2 * x, 2 * y + 1), make(z + 1, 2 * x + 1, 2 * y + 1)];
+  const leaf = (z, x, y) => ({ z, x, y, key: tileKey(z, x, y), children: null });
   const build = (z, x, y) => {
-    const b = tileBounds(z, x, y);
-    const node = { z, x, y, key: tileKey(z, x, y), children: null };
-    const close = distanceToTile(b, cam, groundY) < b.w * splitFactor;
-    if (z < maxZoom && close && (!visible || visible(b))) {
-      node.children = [
-        build(z + 1, 2 * x, 2 * y), build(z + 1, 2 * x + 1, 2 * y),
-        build(z + 1, 2 * x, 2 * y + 1), build(z + 1, 2 * x + 1, 2 * y + 1),
-      ];
+    const node = leaf(z, x, y);
+    const d = split(z, x, y, tileBounds(z, x, y));
+    if (d >= 0) {
+      if (z < maxZoom) node.children = kids(z, x, y, build);
+      else if (deep) deep.push({ node, d });
     }
     return node;
   };
-  return roots.map((r) => build(r.z, r.x, r.y));
+  const trees = roots.map((r) => build(r.z, r.x, r.y));
+  // Deep splits, nearest first, while the budget lasts (each split adds four deep nodes).
+  for (let left = deepMax; deep?.length && left >= 4;) {
+    let i = 0;
+    for (let j = 1; j < deep.length; j++) if (deep[j].d < deep[i].d) i = j;
+    const { node } = deep[i];
+    deep[i] = deep[deep.length - 1];
+    deep.pop();
+    const b = tileBounds(node.z, node.x, node.y);
+    if (distanceToTile(b, cam, cam.y) >= deepRadiusM) continue;
+    node.children = kids(node.z, node.x, node.y, leaf);
+    left -= 4;
+    if (node.z + 1 < deepZoom) {
+      for (const c of node.children) {
+        const d = split(c.z, c.x, c.y, tileBounds(c.z, c.x, c.y));
+        if (d >= 0) deep.push({ node: c, d });
+      }
+    }
+  }
+  return trees;
 }
 
 // Every node of the selection (leaves and their ancestors): what should be loaded/kept.
@@ -80,19 +115,18 @@ export function flatten(trees, out = []) {
 
 // What to draw: each patch covered exactly once by the finest *ready* tile available.
 export function resolveVisible(trees, isReady) {
+  // visit → { tiles, whole }: whole when the tiles cover the node's patch with no hole.
   const out = [];
   const visit = (n) => {
-    if (!n.children) return isReady(n.key) ? [n] : null;
+    if (!n.children) return isReady(n.key) ? { tiles: [n], whole: true } : { tiles: [], whole: false };
     const parts = n.children.map(visit);
-    if (parts.every(Boolean)) return parts.flat();
-    if (isReady(n.key)) return [n];
-    // Not ready here: draw whatever children are, leave the rest as a hole (base plane).
-    return parts.filter(Boolean).flat();
+    if (parts.every((p) => p.whole)) return { tiles: parts.flatMap((p) => p.tiles), whole: true };
+    if (isReady(n.key)) return { tiles: [n], whole: true };
+    // Not ready here: draw whatever is below, leave the rest as a hole (base plane). A child with a
+    // hole of its own is not whole (0249 panel): a ready ancestor covers it instead.
+    return { tiles: parts.flatMap((p) => p.tiles), whole: false };
   };
-  for (const t of trees) {
-    const v = visit(t);
-    if (v) out.push(...v);
-  }
+  for (const t of trees) out.push(...visit(t).tiles);
   return out;
 }
 
@@ -103,4 +137,22 @@ export function resolveVisible(trees, isReady) {
 export function segmentsForZoom(z) {
   if (z <= 13) return 2;
   return 4; // z14 ≈ 2 km tiles → 512 m; z15 → 256 m; z16 ≈ 500 m → 128 m
+}
+
+// Deep tile colour match (0249 panel): Esri's z17-18 imagery can come from another source or date
+// than its z16, so a deep tile is tinted, channel by channel, to its base ancestor's mean colour
+// over the same ground. A tint, not a sharpening: the detail is the deep tile's own.
+export const COLOUR_GAIN_MIN = 0.6;
+export const COLOUR_GAIN_MAX = 1.6;
+// Where tile z/x/y sits inside its ancestor at zoom az, in that ancestor's 256 px image.
+export function ancestorRect(z, x, y, az, px = 256) {
+  const dz = z - az, size = px >> dz;
+  const ax = x >> dz, ay = y >> dz;
+  return { x: ax, y: ay, sx: (x - (ax << dz)) * size, sy: (y - (ay << dz)) * size, size };
+}
+// Per-channel gain that brings `child`'s mean RGB to `parent`'s (both 0-255); [1,1,1] when either
+// sample is missing or blank.
+export function colourGain(parent, child) {
+  if (!parent || !child || child.some((c) => c < 1) || parent.some((c) => c < 1)) return [1, 1, 1];
+  return parent.map((p, i) => Math.min(COLOUR_GAIN_MAX, Math.max(COLOUR_GAIN_MIN, p / child[i])));
 }

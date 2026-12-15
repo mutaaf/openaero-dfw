@@ -7,11 +7,14 @@ import * as THREE from 'three';
 import { esriTileUrl } from './geo.js';
 import { patchNightGround } from './nightGround.js';
 import {
-  selectTiles, flatten, resolveVisible, tileBounds, segmentsForZoom, rootTiles,
+  selectTiles, flatten, resolveVisible, tileBounds, segmentsForZoom, rootTiles, DEEP_MAX_TILES, DEEP_AGL_M,
+  ancestorRect, colourGain,
 } from './tileTree.js';
 
 const MAX_CONCURRENT = 6;
-const CACHE_TILES = 260;         // meshes + textures kept around (~17 MB of 256² RGBA textures)
+// Meshes + textures kept around at z ≤ maxZoom: a 256² RGBA texture with mipmaps is ~350 kB of GPU
+// memory, so ~90 MB. Deep tiles (0249) are capped on their own (DEEP_MAX_TILES, ~22 MB more).
+const CACHE_TILES = 260;
 const RESELECT_EVERY_S = 0.2;
 const MIN_Y = -100, MAX_Y = 150; // sim-Y range of the metroplex terrain, for culling boxes
 
@@ -88,7 +91,9 @@ function buildGeometry(b, seg, heightAt, sunDir) {
   return g;
 }
 
-export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, anisotropy = 4, sunDir }) {
+// deepZoom / deepOk() (0249): past maxZoom near the aircraft while deepOk() says the device can
+// afford it; deep tiles in memory never exceed DEEP_MAX_TILES (stats.deep, stats.deepPeak).
+export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, deepZoom = maxZoom, deepOk = () => true, anisotropy = 4, sunDir }) {
   const tint = new THREE.Color(1, 1, 1);
   const group = new THREE.Group();
   group.name = 'terrain-lod';
@@ -105,7 +110,7 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, ani
   const frustum = new THREE.Frustum();
   const projView = new THREE.Matrix4();
   const box = new THREE.Box3();
-  const stats = { loaded: 0, failed: 0, drawn: 0, cached: 0, triangles: 0, finestZoom: 0 };
+  const stats = { loaded: 0, failed: 0, drawn: 0, cached: 0, triangles: 0, finestZoom: 0, deep: 0, deepPeak: 0, deepWanted: 0, deepWantedPeak: 0, deepFailed: 0, deepCap: DEEP_MAX_TILES, pending: 0 };
 
   const makeTile = (node) => {
     const b = tileBounds(node.z, node.x, node.y);
@@ -134,15 +139,27 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, ani
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = anisotropy;
         if (tiles.get(key) !== t) { tex.dispose(); pump(); return; } // evicted meanwhile
+        if (t.z > maxZoom) matchColour(t, tex.image);
         t.mesh.material.map = tex;
         t.mesh.material.needsUpdate = true;
         t.ready = true;
         t.loading = false;
         stats.loaded++;
+        // A base tile that landed after its deep descendants: match them now (0249 panel).
+        if (t.z === maxZoom && deepOn) {
+          for (const d of tiles.values()) if (d.z > maxZoom && d.ready && !d.matched && d.mesh.material.map) matchColour(d, d.mesh.material.map.image);
+        }
         pump();
       }, undefined, () => {
         inflight--;
-        if (tiles.get(key) === t) {
+        if (tiles.get(key) === t && t.z > maxZoom) {
+          // A deep tile with no imagery: its ancestor stays drawn (resolveVisible), not a plain
+          // patch, and it is not tried again while cached. The ground still has imagery, so it is
+          // not a failure for 0236's verdict (stats.failed).
+          t.loading = false;
+          t.failed = true;
+          stats.deepFailed++;
+        } else if (tiles.get(key) === t) {
           // Offline or no imagery at this zoom: draw it plain rather than leave a hole, in a
           // mid olive light enough for the baked hillshade to read as terrain, not a void (0236).
           t.mesh.material.color.copy(tint).multiply(_plain);
@@ -156,18 +173,42 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, ani
     }
   };
 
-  const evict = () => {
-    if (tiles.size <= CACHE_TILES) return;
-    const old = [...tiles.entries()].filter(([, t]) => t.lastUsed < frame && !t.loading).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
-    for (let i = 0; i < old.length && tiles.size > CACHE_TILES; i++) {
-      const [key, t] = old[i];
-      group.remove(t.mesh);
-      t.mesh.geometry.dispose();
-      t.mesh.material.map?.dispose();
-      t.mesh.material.dispose();
-      tiles.delete(key);
-    }
+  // 0249 panel: tint a deep tile to its base ancestor's mean colour over the same ground (tileTree.js
+  // colourGain), so Esri's z17-18 source does not show as a two-tone patchwork on the z16 around it.
+  const matchColour = (t, img) => {
+    const a = ancestorRect(t.z, t.x, t.y, maxZoom);
+    const base = tiles.get(`${maxZoom}/${a.x}/${a.y}`)?.mesh.material.map?.image;
+    const g = colourGain(base && meanRgb(base, a.sx * base.width / 256, a.sy * base.height / 256, a.size * base.width / 256), img && meanRgb(img, 0, 0, img.width));
+    t.matched = !!base;
+    t.gain = new THREE.Color(g[0], g[1], g[2]);
+    t.mesh.material.color.copy(tint).multiply(t.gain);
   };
+  const drop = (key, t) => {
+    group.remove(t.mesh);
+    t.mesh.geometry.dispose();
+    t.mesh.material.map?.dispose();
+    t.mesh.material.dispose();
+    tiles.delete(key);
+  };
+  const evict = () => {
+    // Deep tiles first (0249): any not wanted this round go once there are more than the cap,
+    // loading or not (a late load finds its tile gone and disposes the texture).
+    let deep = 0;
+    for (const t of tiles.values()) if (t.z > maxZoom) deep++;
+    // With deep detail off this round (high, saver, stepped down) none of it is kept.
+    for (const [key, t] of tiles) {
+      if (deepOn && deep <= DEEP_MAX_TILES) break;
+      if (t.z > maxZoom && t.lastUsed < frame) { drop(key, t); deep--; }
+    }
+    stats.deep = deep;
+    if (deep > stats.deepPeak) stats.deepPeak = deep;
+    // The LRU cap counts the z ≤ maxZoom tiles only: deep ones have their own, above.
+    let n = tiles.size - deep;
+    if (n <= CACHE_TILES) return;
+    const old = [...tiles.entries()].filter(([, t]) => t.z <= maxZoom && t.lastUsed < frame && !t.loading).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+    for (let i = 0; i < old.length && n > CACHE_TILES; i++, n--) drop(...old[i]);
+  };
+  let deepOn = false;
 
   function update(dt, camera) {
     timer -= dt;
@@ -183,21 +224,28 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, ani
       box.max.set(b.maxX, MAX_Y, b.maxZ);
       return frustum.intersectsBox(box);
     };
-    trees = selectTiles(cam, { groundY: ground.heightAt(cam.x, cam.z), maxZoom, visible, roots });
+    const groundY = ground.heightAt(cam.x, cam.z);
+    deepOn = deepZoom > maxZoom && cam.y - groundY < DEEP_AGL_M && deepOk();
+    trees = selectTiles(cam, { groundY, maxZoom, deepZoom: deepOn ? deepZoom : maxZoom, visible, roots });
 
     // Keep (and load) every selected node and its ancestors: ancestors are the fallback
     // while finer imagery streams in. Coarse first, then nearest first.
     const wanted = flatten(trees);
     const want = [];
+    let deepWanted = 0;
     for (const n of wanted) {
+      if (n.z > maxZoom) deepWanted++;
       const t = tiles.get(n.key) || makeTile(n);
       t.lastUsed = frame;
-      if (!t.ready && !t.loading) want.push(n);
+      if (!t.ready && !t.loading && !t.failed) want.push(n);
     }
+    stats.deepWanted = deepWanted; // what this round asks for: never past the cap (selectTiles)
+    if (deepWanted > stats.deepWantedPeak) stats.deepWantedPeak = deepWanted;
     want.sort((a, b) => (a.z - b.z) || (dist2(tileBounds(a.z, a.x, a.y), cam) - dist2(tileBounds(b.z, b.x, b.y), cam)));
     queue.length = 0;
     for (const n of want) queue.push(n.key);
     pump();
+    stats.pending = inflight + queue.length; // tiles still to arrive: a still frame needs 0 (shadow.spec)
 
     for (const t of tiles.values()) t.mesh.visible = false;
     const draw = resolveVisible(trees, (key) => tiles.get(key)?.ready);
@@ -218,17 +266,11 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, ani
   // The WebGL context was lost (ticket 0034): drop every tile so the imagery streams in
   // again, coarse first, on the restored context. Loads still in flight find their tile gone.
   function reset() {
-    for (const [, t] of tiles) {
-      group.remove(t.mesh);
-      t.mesh.geometry.dispose();
-      t.mesh.material.map?.dispose();
-      t.mesh.material.dispose();
-    }
-    tiles.clear();
+    for (const [key, t] of tiles) drop(key, t);
     queue.length = 0;
     trees = [];
     timer = 0;
-    stats.drawn = 0; stats.cached = 0; stats.triangles = 0; stats.finestZoom = 0;
+    stats.drawn = 0; stats.cached = 0; stats.triangles = 0; stats.finestZoom = 0; stats.deep = 0;
   }
 
   // Elevation arrived (or changed): re-drape every cached tile.
@@ -245,6 +287,7 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, ani
     tint.copy(c);
     for (const [, t] of tiles) {
       t.mesh.material.color.copy(tint);
+      if (t.gain) t.mesh.material.color.multiply(t.gain);
       if (t.mesh.userData.plain) t.mesh.material.color.multiply(_plain);
     }
   }
@@ -253,6 +296,20 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, ani
 }
 
 const _plain = new THREE.Color(0x6b7350);
+
+// Mean RGB (0-255) of a square of an image, read through an 8x8 canvas; null if it cannot be read
+// (a cross-origin image without CORS taints the canvas).
+let _cx;
+function meanRgb(img, sx, sy, size) {
+  try {
+    _cx ||= Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d', { willReadFrequently: true });
+    _cx.clearRect(0, 0, 8, 8);
+    _cx.drawImage(img, sx, sy, size, size, 0, 0, 8, 8);
+    const d = _cx.getImageData(0, 0, 8, 8).data, m = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) { m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; }
+    return m.map((v) => v / 64);
+  } catch { return null; }
+}
 
 function dist2(b, cam) {
   const dx = b.cx - cam.x, dz = b.cz - cam.z;
