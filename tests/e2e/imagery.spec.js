@@ -49,7 +49,7 @@ test('imagery blocked: the credit says unavailable, one toast, and a loaded tile
 // aircraft streams past the old z16 cap, the deep tiles in memory stay under their cap all the
 // way, and every tile still comes from the one imagery host.
 test('imagery working: the credit and the toast are unchanged after the first seconds of flight', async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const errors = collectErrors(page);
   await stubTiles(page);
   const hosts = new Set();
@@ -66,7 +66,8 @@ test('imagery working: the credit and the toast are unchanged after the first se
   const terrain = () => page.evaluate(() => window.openaeroDebug().terrain);
   const t0 = Date.now();
   let peak = 0, finest = 0, cap = 0;
-  while (Date.now() - t0 < 7000) {
+  // At least the first 7 s of flight, and on until the sharper tiles have drawn (a slow runner).
+  while (Date.now() - t0 < 7000 || (finest <= 16 && Date.now() - t0 < 30_000)) {
     const t = await terrain();
     peak = Math.max(peak, t.deep, t.deepPeak, t.deepWantedPeak); // in memory, and asked for in one round
     finest = Math.max(finest, t.finestZoom);

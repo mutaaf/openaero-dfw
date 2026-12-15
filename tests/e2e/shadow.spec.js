@@ -75,7 +75,9 @@ test('the shadow lies where the sun throws it under 300 ft by day, darkens the g
   expect((mesh[2] + mesh[5]) / 2).toBeLessThan((mesh[8] + mesh[11]) / 2);
   expect(d.mission).toBe('debug_KDFW_35C_0.15');
 
-  // It darkens what it covers: the bare canvas with and without it.
+  // It darkens what it covers: the bare canvas with and without it. The real imagery must have
+  // stopped streaming first (0249: the sharper tiles near the aircraft arrive after the pause).
+  await expect.poll(() => page.evaluate(() => window.openaeroDebug().terrain.pending), { timeout: 30_000 }).toBe(0);
   await page.addStyleTag({ content: 'body * { visibility: hidden !important; } #simCanvas { visibility: visible !important; }' });
   const shot = async (on) => {
     await page.evaluate((v) => { window.openaeroShadow.mesh.material.visible = v; }, on);

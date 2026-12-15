@@ -110,7 +110,7 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
   const frustum = new THREE.Frustum();
   const projView = new THREE.Matrix4();
   const box = new THREE.Box3();
-  const stats = { loaded: 0, failed: 0, drawn: 0, cached: 0, triangles: 0, finestZoom: 0, deep: 0, deepPeak: 0, deepWanted: 0, deepWantedPeak: 0, deepFailed: 0, deepCap: DEEP_MAX_TILES };
+  const stats = { loaded: 0, failed: 0, drawn: 0, cached: 0, triangles: 0, finestZoom: 0, deep: 0, deepPeak: 0, deepWanted: 0, deepWantedPeak: 0, deepFailed: 0, deepCap: DEEP_MAX_TILES, pending: 0 };
 
   const makeTile = (node) => {
     const b = tileBounds(node.z, node.x, node.y);
@@ -245,6 +245,7 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
     queue.length = 0;
     for (const n of want) queue.push(n.key);
     pump();
+    stats.pending = inflight + queue.length; // tiles still to arrive: a still frame needs 0 (shadow.spec)
 
     for (const t of tiles.values()) t.mesh.visible = false;
     const draw = resolveVisible(trees, (key) => tiles.get(key)?.ready);
