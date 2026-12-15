@@ -34,6 +34,8 @@ for (const [w, h] of [[1280, 720], [390, 844]]) test(`no WebGL: the start screen
   await expect(fly).toHaveAttribute('aria-disabled', 'true');
   await expect(fly).toHaveAttribute('aria-describedby', 'gfxNone');
   await expect(page.locator('#btnCloseModal')).toBeDisabled();
+  await expect(page.locator('#btnDaily')).toBeDisabled(); // Today's flight can't start a flight either
+  await expect(note).toContainText('ask a grown-up');
 
   // No way past the start screen: a click on Fly, Escape, the Today chip's programmatic click.
   await fly.click({ force: true });

@@ -4164,8 +4164,11 @@ function boot() {
   }
   handleResize();
   if (gfx.unsupported) { // 0248: say so on the start screen; nothing past it can draw
-    byId('gfxNone').classList.remove('hidden');
-    for (const id of ['btnStartFlight', 'btnCloseModal']) {
+    const note = byId('gfxNone'), words = note.innerHTML;
+    note.innerHTML = '';
+    note.classList.remove('hidden');
+    setTimeout(() => { note.innerHTML = words; }, 300); // shown first, then filled: a live region announces a change, not a first paint
+    for (const id of ['btnStartFlight', 'btnCloseModal', 'btnDaily', 'btnDailyChip']) { // Today's flight would pick a flight it can't start
       const b = byId(id);
       b.disabled = true;
       b.setAttribute('aria-disabled', 'true');
