@@ -1,7 +1,7 @@
 ---
 id: 0249
 title: Sharper satellite imagery on short final and the runway (z17-18 near the aircraft, same host, capped tile budget)
-status: ready
+status: shipped
 priority: P2
 size: M
 lens: authenticity

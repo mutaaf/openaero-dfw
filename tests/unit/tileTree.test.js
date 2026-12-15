@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   rootTiles, tileBounds, distanceToTile, selectTiles, flatten, resolveVisible, segmentsForZoom,
-  ROOT_ZOOM, MAX_ZOOM, COVER_M,
+  ROOT_ZOOM, MAX_ZOOM, COVER_M, DEEP_ZOOM, DEEP_RADIUS_M, DEEP_AGL_M, DEEP_MAX_TILES,
 } from '../../src/tileTree.js';
+import { latLonToSimMeters } from '../../src/geo.js';
 
 const leaves = (trees) => flatten(trees).filter((n) => !n.children);
 
@@ -75,5 +76,58 @@ describe('resolveVisible', () => {
   });
   it('draws what is ready when the parent is not (holes show the base plane)', () => {
     expect(keys(resolveVisible(tree, (k) => k === 'a' || k === 'b'))).toBe('a,b');
+  });
+});
+
+// Ticket 0249: sharper imagery near the aircraft, low down, under a hard cap of deep tiles.
+describe('selectTiles deep zoom near the aircraft (0249)', () => {
+  const thr = latLonToSimMeters(32.878899, -97.026199); // KDFW 35C threshold (airports.js)
+  const cam = { x: thr.x, y: 100, z: thr.z };            // 100 m over it (ground at 0)
+  const hdist = (n, c) => distanceToTile({ ...tileBounds(n.z, n.x, n.y) }, { x: c.x, y: 0, z: c.z });
+  const deep = (ls) => ls.filter((n) => n.z > MAX_ZOOM);
+
+  it('reaches DEEP_ZOOM right under a camera 100 m over the threshold, only within the radius', () => {
+    const ls = leaves(selectTiles(cam, { deepZoom: DEEP_ZOOM }));
+    const under = ls.find((n) => { const b = tileBounds(n.z, n.x, n.y); return b.minX <= cam.x && b.maxX >= cam.x && b.minZ <= cam.z && b.maxZ >= cam.z; });
+    expect(under.z).toBe(DEEP_ZOOM);
+    expect(DEEP_ZOOM).toBeGreaterThan(MAX_ZOOM);
+    const d = deep(ls);
+    expect(d.length).toBeGreaterThan(0);
+    for (const n of d) expect(hdist(n, cam)).toBeLessThan(DEEP_RADIUS_M);
+    // Outside the radius nothing passes the old cap.
+    for (const n of ls) if (hdist(n, cam) >= DEEP_RADIUS_M) expect(n.z).toBeLessThanOrEqual(MAX_ZOOM);
+  });
+
+  it('never selects more than DEEP_MAX_TILES deep tiles, nearest first', () => {
+    const all = flatten(selectTiles({ ...cam, y: 20 }, { deepZoom: DEEP_ZOOM }));
+    const d = all.filter((n) => n.z > MAX_ZOOM);
+    expect(d.length).toBeGreaterThan(0);
+    expect(d.length).toBeLessThanOrEqual(DEEP_MAX_TILES);
+    // A tighter cap keeps the tile under the camera deep: the budget goes to the nearest first.
+    const few = leaves(selectTiles({ ...cam, y: 20 }, { deepZoom: DEEP_ZOOM, deepMax: 8 }));
+    expect(deep(few).length).toBeLessThanOrEqual(8);
+    expect(Math.min(...deep(few).map((n) => hdist(n, cam)))).toBe(0);
+  });
+
+  it('keeps the old cap above the AGL gate, and when the caller does not ask for it', () => {
+    const high = leaves(selectTiles({ ...cam, y: DEEP_AGL_M + 10 }, { deepZoom: DEEP_ZOOM }));
+    expect(Math.max(...high.map((n) => n.z))).toBeLessThanOrEqual(MAX_ZOOM);
+    const off = leaves(selectTiles(cam));
+    expect(Math.max(...off.map((n) => n.z))).toBe(MAX_ZOOM);
+    // The gate is AGL: the same 100 m over higher ground is still low.
+    const hill = leaves(selectTiles({ ...cam, y: 300 }, { groundY: 200, deepZoom: DEEP_ZOOM }));
+    expect(Math.max(...hill.map((n) => n.z))).toBe(DEEP_ZOOM);
+  });
+
+  it('still tiles the area exactly once with deep tiles in it', () => {
+    const ls = leaves(selectTiles(cam, { deepZoom: DEEP_ZOOM }));
+    const area = ls.reduce((a, n) => { const b = tileBounds(n.z, n.x, n.y); return a + b.w * b.l; }, 0);
+    const rootArea = rootTiles().reduce((a, r) => { const b = tileBounds(r.z, r.x, r.y); return a + b.w * b.l; }, 0);
+    expect(area / rootArea).toBeCloseTo(1, 3);
+  });
+
+  it('does not refine deep tiles the caller says are out of view', () => {
+    const ls = leaves(selectTiles(cam, { deepZoom: DEEP_ZOOM, visible: (b) => b.maxX < cam.x - 2000 }));
+    expect(deep(ls)).toHaveLength(0);
   });
 });
