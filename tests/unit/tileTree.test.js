@@ -78,6 +78,19 @@ describe('resolveVisible', () => {
   it('draws what is ready when the parent is not (holes show the base plane)', () => {
     expect(keys(resolveVisible(tree, (k) => k === 'a' || k === 'b'))).toBe('a,b');
   });
+  // 0249 panel: two levels down, a child whose own subtree has nothing ready must not count as
+  // drawn: the ready grandparent covers it (no hole to the base plane while z17/z18 stream or fail).
+  it('falls back to the ready grandparent when a child and all its children are still loading', () => {
+    const deep = [{ key: 'p', children: [
+      { key: 'a', children: [{ key: 'a1', children: null }, { key: 'a2', children: null }, { key: 'a3', children: null }, { key: 'a4', children: null }] },
+      { key: 'b', children: null }, { key: 'c', children: null }, { key: 'd', children: null },
+    ] }];
+    expect(keys(resolveVisible(deep, (k) => k !== 'a' && !k.startsWith('a')))).toBe('p');
+    // Every grandchild ready (the child itself failed): they cover their quadrant.
+    expect(keys(resolveVisible(deep, (k) => k !== 'a'))).toBe('a1,a2,a3,a4,b,c,d');
+    // Nothing above ready: draw what is, holes elsewhere, as before.
+    expect(keys(resolveVisible(deep, (k) => k === 'b' || k === 'a1'))).toBe('a1,b');
+  });
 });
 
 // Ticket 0249: sharper imagery near the aircraft, low down, under a hard cap of deep tiles.

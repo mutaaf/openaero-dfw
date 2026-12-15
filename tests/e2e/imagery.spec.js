@@ -68,7 +68,7 @@ test('imagery working: the credit and the toast are unchanged after the first se
   let peak = 0, finest = 0, cap = 0;
   while (Date.now() - t0 < 7000) {
     const t = await terrain();
-    peak = Math.max(peak, t.deep, t.deepPeak);
+    peak = Math.max(peak, t.deep, t.deepPeak, t.deepWantedPeak); // in memory, and asked for in one round
     finest = Math.max(finest, t.finestZoom);
     cap = t.deepCap;
     await page.waitForTimeout(250);

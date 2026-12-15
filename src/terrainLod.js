@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { esriTileUrl } from './geo.js';
 import { patchNightGround } from './nightGround.js';
 import {
-  selectTiles, flatten, resolveVisible, tileBounds, segmentsForZoom, rootTiles, DEEP_MAX_TILES,
+  selectTiles, flatten, resolveVisible, tileBounds, segmentsForZoom, rootTiles, DEEP_MAX_TILES, DEEP_AGL_M,
   ancestorRect, colourGain,
 } from './tileTree.js';
 
@@ -110,7 +110,7 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
   const frustum = new THREE.Frustum();
   const projView = new THREE.Matrix4();
   const box = new THREE.Box3();
-  const stats = { loaded: 0, failed: 0, drawn: 0, cached: 0, triangles: 0, finestZoom: 0, deep: 0, deepPeak: 0, deepFailed: 0, deepCap: DEEP_MAX_TILES };
+  const stats = { loaded: 0, failed: 0, drawn: 0, cached: 0, triangles: 0, finestZoom: 0, deep: 0, deepPeak: 0, deepWanted: 0, deepWantedPeak: 0, deepFailed: 0, deepCap: DEEP_MAX_TILES };
 
   const makeTile = (node) => {
     const b = tileBounds(node.z, node.x, node.y);
@@ -145,6 +145,10 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
         t.ready = true;
         t.loading = false;
         stats.loaded++;
+        // A base tile that landed after its deep descendants: match them now (0249 panel).
+        if (t.z === maxZoom && deepOn) {
+          for (const d of tiles.values()) if (d.z > maxZoom && d.ready && !d.matched && d.mesh.material.map) matchColour(d, d.mesh.material.map.image);
+        }
         pump();
       }, undefined, () => {
         inflight--;
@@ -175,6 +179,7 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
     const a = ancestorRect(t.z, t.x, t.y, maxZoom);
     const base = tiles.get(`${maxZoom}/${a.x}/${a.y}`)?.mesh.material.map?.image;
     const g = colourGain(base && meanRgb(base, a.sx * base.width / 256, a.sy * base.height / 256, a.size * base.width / 256), img && meanRgb(img, 0, 0, img.width));
+    t.matched = !!base;
     t.gain = new THREE.Color(g[0], g[1], g[2]);
     t.mesh.material.color.copy(tint).multiply(t.gain);
   };
@@ -219,18 +224,23 @@ export function createTerrainLod({ scene, ground, renderOrder = -5, maxZoom, dee
       box.max.set(b.maxX, MAX_Y, b.maxZ);
       return frustum.intersectsBox(box);
     };
-    deepOn = deepZoom > maxZoom && deepOk();
-    trees = selectTiles(cam, { groundY: ground.heightAt(cam.x, cam.z), maxZoom, deepZoom: deepOn ? deepZoom : maxZoom, visible, roots });
+    const groundY = ground.heightAt(cam.x, cam.z);
+    deepOn = deepZoom > maxZoom && cam.y - groundY < DEEP_AGL_M && deepOk();
+    trees = selectTiles(cam, { groundY, maxZoom, deepZoom: deepOn ? deepZoom : maxZoom, visible, roots });
 
     // Keep (and load) every selected node and its ancestors: ancestors are the fallback
     // while finer imagery streams in. Coarse first, then nearest first.
     const wanted = flatten(trees);
     const want = [];
+    let deepWanted = 0;
     for (const n of wanted) {
+      if (n.z > maxZoom) deepWanted++;
       const t = tiles.get(n.key) || makeTile(n);
       t.lastUsed = frame;
       if (!t.ready && !t.loading && !t.failed) want.push(n);
     }
+    stats.deepWanted = deepWanted; // what this round asks for: never past the cap (selectTiles)
+    if (deepWanted > stats.deepWantedPeak) stats.deepWantedPeak = deepWanted;
     want.sort((a, b) => (a.z - b.z) || (dist2(tileBounds(a.z, a.x, a.y), cam) - dist2(tileBounds(b.z, b.x, b.y), cam)));
     queue.length = 0;
     for (const n of want) queue.push(n.key);

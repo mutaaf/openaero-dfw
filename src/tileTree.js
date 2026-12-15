@@ -115,19 +115,18 @@ export function flatten(trees, out = []) {
 
 // What to draw: each patch covered exactly once by the finest *ready* tile available.
 export function resolveVisible(trees, isReady) {
+  // visit → { tiles, whole }: whole when the tiles cover the node's patch with no hole.
   const out = [];
   const visit = (n) => {
-    if (!n.children) return isReady(n.key) ? [n] : null;
+    if (!n.children) return isReady(n.key) ? { tiles: [n], whole: true } : { tiles: [], whole: false };
     const parts = n.children.map(visit);
-    if (parts.every(Boolean)) return parts.flat();
-    if (isReady(n.key)) return [n];
-    // Not ready here: draw whatever children are, leave the rest as a hole (base plane).
-    return parts.filter(Boolean).flat();
+    if (parts.every((p) => p.whole)) return { tiles: parts.flatMap((p) => p.tiles), whole: true };
+    if (isReady(n.key)) return { tiles: [n], whole: true };
+    // Not ready here: draw whatever is below, leave the rest as a hole (base plane). A child with a
+    // hole of its own is not whole (0249 panel): a ready ancestor covers it instead.
+    return { tiles: parts.flatMap((p) => p.tiles), whole: false };
   };
-  for (const t of trees) {
-    const v = visit(t);
-    if (v) out.push(...v);
-  }
+  for (const t of trees) out.push(...visit(t).tiles);
   return out;
 }
 
