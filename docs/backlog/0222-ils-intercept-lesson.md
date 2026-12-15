@@ -1,7 +1,7 @@
 ---
 id: 0222
 title: ILS intercept lesson: capture the localizer, then the glideslope from below
-status: proposed
+status: ready
 priority: P2
 size: M
 lens: content
