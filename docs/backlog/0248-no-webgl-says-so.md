@@ -1,7 +1,7 @@
 ---
 id: 0248
 title: When WebGL cannot start, say so on the start screen instead of flying a blank scene
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: tech-health

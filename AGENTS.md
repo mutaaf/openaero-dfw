@@ -587,6 +587,9 @@ src/terrainLod.js   streamed Esri imagery draped on terrain.js: per-tile height 
                     when the WebGL context is lost (0034: main.js pauses behind #gfxLost, Resume
                     after restore, Reload after 5 s); a failed tile is drawn plain olive and counted
                     (stats.failed)
+                    (0248: when WebGL cannot start at all, main.js leaves `renderer` undefined, sets
+                    gfx.unsupported, shows the start screen's #gfxNone notice, disables Fly and ✕
+                    and never starts the render loop; tests/e2e/noWebgl.spec.js launches without WebGL)
 src/imageryStatus.js  (0236, lazy: fetched with the first failed tile) the imagery verdict: after
                     5 s of flight, failed > 0 and none loaded (or > 3x loaded) swaps #creditsFree's
                     Esri credit for "Satellite imagery unavailable: showing terrain only" and toasts

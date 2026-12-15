@@ -217,7 +217,8 @@ let papiLamps = null; // THREE.Points, 4 lamps per runway end (RUNWAY_ENDS order
 const resScale = createResScale(window.devicePixelRatio || 1);
 let resCounting = false, saver; // saver: the battery saver (0238, saver.js, lazy): ≤ ~30 frames drawn a second, ratio ≤ 1, resScale held
 // WebGL context lost and not yet restored (0034); see the webglcontextlost handler.
-const gfx = { lost: false, pausedIt: false, hidPaused: false, reloadTimer: 0 };
+// unsupported: WebGL could not start at all (0248): the start screen says so and Fly stays disabled.
+const gfx = { lost: false, pausedIt: false, hidPaused: false, reloadTimer: 0, unsupported: false };
 
 try {
   renderer = new THREE.WebGLRenderer({
@@ -233,7 +234,9 @@ try {
   // off in production. It stays on in `npm run dev`, where shader bugs get caught.
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
 } catch (err) {
-  console.error('Three.js renderer init failure:', err);
+  renderer = undefined; // a half-made renderer is no renderer
+  gfx.unsupported = true; // boot() shows #gfxNone (0248); three has already logged why
+  console.warn('Three.js renderer init failure:', err.message);
 }
 
 scene = new THREE.Scene();
@@ -3219,7 +3222,7 @@ function handleResize() {
   const h = window.innerHeight;
   if (w === 0 || h === 0) return;
 
-  renderer.setSize(w, h);
+  renderer?.setSize(w, h); // none without WebGL (0248)
   camera.aspect = w / h;
   camera.fov = cameraFovDeg(w, h); // wider vertical in portrait (0044)
   camera.updateProjectionMatrix();
@@ -3977,6 +3980,7 @@ window.openaeroDebug = () => {
     pixelRatio: resScale.ratio,
     paused: sim.paused,
     gfxLost: gfx.lost,
+    gfxUnsupported: gfx.unsupported,
     audio: audio?.state ?? 'off',
     caption: caption.text,
     wakeLock: wakeLock.held,
@@ -4159,6 +4163,16 @@ function boot() {
     try { history.replaceState(null, '', `${location.pathname}${stripDeepLink(location.search)}${location.hash}`); } catch { /* sandboxed */ }
   }
   handleResize();
+  if (gfx.unsupported) { // 0248: say so on the start screen; nothing past it can draw
+    byId('gfxNone').classList.remove('hidden');
+    for (const id of ['btnStartFlight', 'btnCloseModal']) {
+      const b = byId(id);
+      b.disabled = true;
+      b.setAttribute('aria-disabled', 'true');
+      b.setAttribute('aria-describedby', 'gfxNone');
+    }
+    return;
+  }
   requestAnimationFrame(renderLoop);
 }
 
