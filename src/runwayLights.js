@@ -195,7 +195,7 @@ export function layoutRunwayLights(runways, endById) {
       }
       // REIL (AIM 2-1-3): a pair of synchronized flashing lights, one each side of the threshold, 40 ft
       // outside the runway edge (AC 150/5340-30), facing the approach. Phase 0 for both: they fire together,
-      // at the flashers' FLASHER_HZ (the FAA's REIL flashes 120 a minute), steady under reduced motion. Their
+      // at the flashers' FLASHER_HZ (the REIL's own rate is not in the sources cited here), steady under reduced motion. Their
       // phase is REIL_PHASE: the shader gives them a wider pulse, so a 30 fps frame always catches the flash.
       if (als === 'REIL') {
         for (const side of [-1, 1]) add(...at(0, side * (r.widthM / 2 + 40 * FT)), LIGHT.flasher, -c.x, -c.z, REIL_PHASE);

@@ -265,7 +265,7 @@ test('the landing light lights the ground ahead at 100 ft on a night final, and 
 });
 
 // Ticket 0247: each end lights its approach as its FAA record has it. Love Field 13R has no approach
-// lights (an ILS end beside it, 31L, has a MALSR), so a 4 NM night final to it shows none out ahead.
+// lights (its reciprocal, 31L, has a MALSR), so a 4 NM night final to it shows none out ahead.
 test('a night final to an end with no approach lights (KDAL 13R) has none laid out; 35C keeps its ALSF-2 (0247)', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto(`${BASE}?debug`);
