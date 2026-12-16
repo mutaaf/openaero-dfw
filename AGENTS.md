@@ -607,6 +607,10 @@ src/sky.js          the real night sky (pure, tested): sidereal time, J2000 → 
 src/skyDome.js      lazy chunk after boot: atmosphere dome (sun disc/halo, twilight glow, deeper
                     towards space with altitude), Yale BSC stars (public/sky/stars-v1.bin from
                     scripts/bake-stars.mjs), the Moon with its real phase, METAR cloud layers
+src/layerFog.js     pure, carried by skyDome.js's chunk (0252): the lowest BKN/OVC layer (14 CFR 1.1) fogs the camera
+                    on any flight (~120 m in it, ramps over its bottom and top 60 ft, a 1,000 ft thick layer: a game
+                    choice); main.js updateSkyAndLights sets scene.fog.density each frame from the camera's height above
+                    the field flown to (else the ground), the report's visibility outside it; the low-IFR mission keeps cloudFog
 src/nightGround.js  shader patch on the ground's MeshBasicMaterials (terrainLod, photoreal):
                     moonlit grade after sunset + street lights on the asphalt (world space)
 src/runwayLights.js lazy chunk: edge/centreline/threshold/end lights and ALSF-2/MALSR approach

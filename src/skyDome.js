@@ -89,6 +89,8 @@ void main() {
 
 // Star twinkle (0246): each star's brightness swings ±35% at TWINKLE_RAD_S[0]..[1] rad/s (~1-2.7 Hz),
 // under WCAG 2.3.1's three flashes a second; a point of light, and off under prefers-reduced-motion.
+// Ticket 0252: the ceiling layer's fog rides this chunk (main.js picks it up with createSkyDome).
+export { layerFog } from './layerFog.js';
 export const TWINKLE_RAD_S = [6, 17];
 
 const STAR_VERT = /* glsl */`

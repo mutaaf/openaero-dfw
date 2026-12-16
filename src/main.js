@@ -246,6 +246,8 @@ const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 // The atmosphere, the real stars and Moon over DFW, and the METAR's clouds (skyDome.js):
 // its own chunk, loaded right after boot; until then the sky is the plain haze colour.
 let skyDome = null;
+let layerFog = null; // layerFog.js (0252), carried by the sky dome's chunk: the METAR's ceiling layer fogs the camera
+let clearFog = scene.fog.density; // the report's own visibility (refreshWeather)
 let runwayLights = null;
 let windsocks = null; // windsock.js (0027), lazy
 let landingLight, tdFeel; // landingLight.js (0076), touchdownFeel.js (0147): lazy, in the runway lights' chunk
@@ -1864,7 +1866,7 @@ function refreshWeather() {
   sim.wetRunway = !!sim.wx.wetRunway; // the METAR's rain: wet braking (systems.js, 0108)
   // Rain, snow, TS at the field (0196): live reports only, and the flown field's own (not DFW's lent to it).
   const precip = sim.precip = sim.wx.live && sim.wx.icao === (sim.activeEnd?.airport ?? 'KDFW') ? sim.wx.precip : null;
-  scene.fog.density = fogDensityForVisibility(precipFogSm(sim.wx.visibilitySm, precip));
+  scene.fog.density = clearFog = fogDensityForVisibility(precipFogSm(sim.wx.visibilitySm, precip));
   syncPrecip(precip);
   // METAR cloud bases are above the reporting field.
   skyDome?.setClouds(sim.wx.cloudLayers, sim.activeEnd?.thrY ?? 0);
@@ -3880,6 +3882,8 @@ function renderLoop(time) {
 // The sky follows the camera; runway lights and PAPIs brighten as the light goes.
 function updateSkyAndLights(t) {
   skyDome?.update(camera, { time: t, pixelRatio: renderer.getPixelRatio(), wind: sim.windVec, altitudeM: camera.position.y + REF_ELEV_M });
+  // In the METAR's BKN/OVC layer (0252): above the field flown to, else the ground below. The low-IFR mission sets its own (sim.dh).
+  if (layerFog && !sim.dh) scene.fog.density = layerFog((camera.position.y - (sim.activeEnd ? sim.activeEnd.thrY : sim.groundY)) * M_TO_FT, sim.wx.cloudLayers, clearFog);
   const night = nightUniforms.uNight.value;
   runwayLights?.update(t, renderer.getPixelRatio(), night, camera.position, sim.wx.visibilitySm, sim.wx.ceilingFt, sim.simTime);
   if (papiLamps) papiLamps.material.size = 5 + 4 * night;
@@ -3990,6 +3994,7 @@ window.openaeroDebug = () => {
     sun: { mode: TIME_MODES[sim.timeOfDayMode], elevationDeg: sun.elevationDeg },
     fltCat: sim.wx.fltCat, dh: sim.dh && { ...sim.dh },
     cloudBaseFt: sim.wx.cloudLayers?.find((l) => l.coverage >= 0.75)?.baseFt ?? null,
+    fogDensity: scene.fog.density, clearFog, // 0252: the camera in the METAR's cloud
     sky: { ...skyDome?.state, cityLights: nightUniforms.uNight.value, runwayLights: runwayLights?.count ?? 0 },
     lastLanding: sim.lastLanding,
     stabilizedGate: sim.gate,
@@ -4128,8 +4133,9 @@ function boot() {
   applySun();
   setInterval(() => { if (TIME_MODES[sim.timeOfDayMode] === 'Now') applySun(); }, 60 * 1000);
   buildSatelliteTerrain();
-  import('./skyDome.js').then(({ createSkyDome }) => {
+  import('./skyDome.js').then(({ createSkyDome, layerFog: lf }) => {
     skyDome = createSkyDome({ scene, base: import.meta.env.BASE_URL, reducedMotion });
+    layerFog = lf;
     refreshWeather(); // clouds
     applySun();       // sky, stars, Moon and the caption
   }).catch((err) => console.warn('Sky unavailable, plain haze instead:', err.message));
