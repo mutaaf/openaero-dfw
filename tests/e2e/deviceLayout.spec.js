@@ -86,11 +86,15 @@ const creditLayout = (page, google) => page.evaluate(([ids, google]) => {
   const el = document.getElementById('mapCredits');
   const controls = ids.flatMap((id) => [...document.querySelectorAll(`${id}, ${id} button, ${id} .touch-control`)])
     .filter((e) => e.checkVisibility()).map((e) => ({ id: e.id || e.textContent.trim().slice(0, 12), ...box(e) }));
-  // Each line of the credit's text: one rect per line box of the text (the 8 px lines are 10 px
-  // tall; taller rects are the wrapping spans').
-  const range = document.createRange();
-  range.selectNodeContents(el);
-  const lines = [...new Set([...range.getClientRects()].filter((r) => r.width > 0 && r.height < 14).map((r) => Math.round(r.top)))].length;
+  // Each line of the credit's text: one rect per line box of its text nodes (the 8 px lines are 10 px
+  // tall). Text nodes only: the plate (0250) is an inline-block whose own box sits ~1 px off its text's.
+  const tops = [];
+  for (const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); walk.nextNode();) {
+    const range = document.createRange();
+    range.selectNodeContents(walk.currentNode);
+    for (const r of range.getClientRects()) if (r.width > 0 && r.height < 14) tops.push(Math.round(r.top));
+  }
+  const lines = new Set(tops).size;
   const links = [...el.querySelectorAll('a')].filter((a) => a.checkVisibility()).map((a) => a.href);
   // A thumb on the bottom edge of the throttle and stick lands on them, not on the credit's box.
   const edgeTaps = ['touchThrottle', 'touchStick'].map((id) => {
