@@ -1,12 +1,12 @@
 ---
 id: 0250
 title: The imagery credit line is legible over any ground (a plate like the SPD label) and never sits under a control
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: accessibility
 created: 2026-12-16
-pr:
+pr: 398
 ---
 
 ## Why

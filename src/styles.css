@@ -98,6 +98,18 @@ input[type=range] { accent-color: #38bdf8; }
 .imagery-credit a { pointer-events: auto; }
 /* Google's data providers stay one line; on a narrow screen the logo goes above it (0216). */
 #txtGoogleData { display: inline-block; white-space: nowrap; }
+/* The credit's words sit on a dark plate (0250, as the SPD label's, 0245): light text >= 4.5:1 over
+   any imagery, white included (plate over white ~ #494c58, slate-300 on it ~5.7:1). On the text
+   spans only: Google's logo keeps its own outline and its clear space stays open imagery. No
+   vertical padding: the plate is the line boxes' height, so the box the touch deck stands clear of
+   is unchanged. Photoreal hides #creditsFree with .hidden, which an id's display would override. */
+#creditsFree:not(.hidden) { display: inline-block; }
+#creditsFree, #txtGoogleData {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(2, 6, 23, 0.72);
+  color: #cbd5e1;
+}
 
 /* The touch deck stands on the credit's line: it pads the same inset plus 0.75rem. Under 430 px
    (every phone held upright) the free credit is always two lines, one credit each, whatever the
