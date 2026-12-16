@@ -263,3 +263,21 @@ test('the landing light lights the ground ahead at 100 ft on a night final, and 
   expect(day.down, JSON.stringify(day)).toBe(0);
   expect(errors).toEqual([]);
 });
+
+// Ticket 0247: each end lights its approach as its FAA record has it. Love Field 13R has no approach
+// lights (its reciprocal, 31L, has a MALSR), so a 4 NM night final to it shows none out ahead.
+test('a night final to an end with no approach lights (KDAL 13R) has none laid out; 35C keeps its ALSF-2 (0247)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(`${BASE}?debug`);
+  await page.locator('#onboardingModal').waitFor({ state: 'visible' });
+  await page.locator('#btnStartFlight').click();
+  await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
+  await pickTime(page, 'Night');
+  await expect.poll(async () => (await snap(page)).sky.runwayLights, { timeout: 15_000 }).toBeGreaterThan(5000);
+  await page.evaluate(() => window.openaeroDebugFinal('KDAL', '13R', 4));
+  expect((await snap(page)).activeRunway).toBe('KDAL_13R');
+  const n = await page.evaluate(() => ['KDAL_13R', 'KDAL_31L', 'KADS_34', 'KDFW_35C', 'KDFW_17R'].map((id) => window.openaeroRunwayLights.approachAt(id)));
+  // none · MALSR (90 bars + 9 flashers) · REIL (2) · ALSF-2 (140 + 14) · MALSR
+  expect(n).toEqual([0, 99, 2, 154, 99]);
+  expect(errors).toEqual([]);
+});

@@ -12,8 +12,8 @@ import { TIME_MODES } from './sun.js';
 export const DAILY_KEY = 'openaero_daily_v1';
 
 // Finals the Kid level can fly hands-off (assists.js lands them): no sky or airplane of their own, so the
-// pick's time of day and the player's airplane hold, and every airport here has runway and approach
-// lights (runwayLights.js), so Night is a real night approach. Not `crosswind_today`: its runway comes
+// pick's time of day and the player's airplane hold, and every runway here is lit (runwayLights.js), so Night is a
+// real night approach; each end's approach lights are its FAA record's (0247: KAFW 34L has only REILs, its blurb says so). Not `crosswind_today`: its runway comes
 // from the live METARs and would differ between players. One mission per runway end (not 35C's flare challenge
 // too: "never the day before" would still give 35C four days running). Append only: reordering changes every day's pick.
 export const DAILY_POOL = [

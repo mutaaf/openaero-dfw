@@ -1,9 +1,10 @@
 // Runway and approach lighting (ticket 0011), laid out from the surveyed runway ends the way
 // the FAA lays it out (AC 150/5340-30): white edge lights every 200 ft, centreline lights
 // every 50 ft on the long instrument runways, green threshold bars facing the approach and
-// red end bars facing the rollout, and an approach light system on every end: ALSF-2-style
-// (2,400 ft, a light bar every 100 ft, 1,000 ft crossbar, sequenced flashers racing to the
-// threshold twice a second) on the big airline runways, MALSR (1,400 ft) elsewhere.
+// red end bars facing the rollout, and each end's approach lighting as its FAA record has it (0247,
+// airports.js `als`): ALSF-2-style (2,400 ft, a light bar every 100 ft, 1,000 ft crossbar, sequenced
+// flashers racing to the threshold twice a second), MALSR (1,400 ft of bars, its flashers out to
+// 2,400 ft), MALS (the bars alone), REIL (two synchronized flashers beside the threshold) or none.
 // One Points draw call per airport (culled off screen and beyond range); lights keep a constant on-screen size like the real thing at range,
 // fade in at dusk, and are directional where real fixtures are (thresholds, ends, approach).
 // The centreline is colour-coded towards the far end and the touchdown zone has its bars (0234), per
@@ -79,7 +80,9 @@ export function createTouchdownFeel(sim, root, audio, reducedMotion) {
 const FT = 0.3048;
 export const LIGHT = { edge: 0, centre: 1, threshold: 2, end: 3, approach: 4, flasher: 5, centreRed: 6, tdz: 7 };
 // Approach lights and flashers stand on masts; everything else is set in or beside the pavement.
-const onMast = (kind) => kind === LIGHT.approach || kind === LIGHT.flasher;
+// A REIL (0247) is a flasher with phase REIL_PHASE: low and frangible beside the threshold lights, not on a mast.
+export const REIL_PHASE = -1;
+const onMast = (kind, phase) => (kind === LIGHT.approach || kind === LIGHT.flasher) && phase !== REIL_PHASE;
 const COLOURS = [
   [1, 0.93, 0.78],  // edge: warm white incandescent
   [0.92, 0.95, 1],  // centreline: white
@@ -110,8 +113,9 @@ export function tdzLastBarFt(lengthFt) {
 // the outer end, 1 at the threshold).
 export function layoutRunwayLights(runways, endById) {
   const out = [];
-  let airport = '';
-  const add = (x, z, kind, dirX = 0, dirZ = 0, phase = 0) => out.push({ x, z, kind, dirX, dirZ, phase, airport });
+  let airport = '', endId = '';
+  // `end`: the runway end an approach light or REIL belongs to ('' for the runway's own lights).
+  const add = (x, z, kind, dirX = 0, dirZ = 0, phase = 0) => out.push({ x, z, kind, dirX, dirZ, phase, airport, end: endId });
   for (const r of runways) {
     airport = r.airport;
     const [a, b] = r.ends.map(endById);
@@ -168,21 +172,35 @@ export function layoutRunwayLights(runways, endById) {
           }
         }
       }
-      // Approach lights, out from the threshold against the landing direction: steady bars,
-      // the 1,000 ft crossbar, then the flashers out to 2,400 ft.
-      const big = len > 2300 && r.widthM >= 45;
-      const bars = (big ? 2400 : 1400) * FT;
-      const flashFrom = (big ? 1100 : 1600) * FT, flashTo = 2400 * FT;
+      // Approach lights, out from the threshold against the landing direction, as this end's FAA record
+      // has them (0247, end.als; an end without one, such as a test's runway, falls back to the size rule):
+      // steady bars, the 1,000 ft crossbar, then the flashers out to 2,400 ft (MALS: none).
+      const als = end.als ?? (len > 2300 && r.widthM >= 45 ? 'ALSF2' : 'MALSR');
       const at = (s, o) => [end.thrX - c.x * s + l.x * o, end.thrZ - c.z * s + l.z * o];
-      for (let s = 100 * FT; s <= bars + 1; s += 100 * FT) {
-        for (let k = -2; k <= 2; k++) add(...at(s, k * 1.05), LIGHT.approach, -c.x, -c.z);
-        if (Math.abs(s - 1000 * FT) < 1) {
-          for (const side of [-1, 1]) for (let k = 3; k <= 12; k++) add(...at(s, side * k * 1.5), LIGHT.approach, -c.x, -c.z);
+      endId = end.id;
+      if (als === 'ALSF2' || als === 'MALSR' || als === 'MALS') {
+        const bars = (als === 'ALSF2' ? 2400 : 1400) * FT;
+        for (let s = 100 * FT; s <= bars + 1; s += 100 * FT) {
+          for (let k = -2; k <= 2; k++) add(...at(s, k * 1.05), LIGHT.approach, -c.x, -c.z);
+          if (Math.abs(s - 1000 * FT) < 1) {
+            for (const side of [-1, 1]) for (let k = 3; k <= 12; k++) add(...at(s, side * k * 1.5), LIGHT.approach, -c.x, -c.z);
+          }
         }
       }
-      for (let s = flashFrom; s <= flashTo + 1; s += 100 * FT) {
-        add(...at(s, 0), LIGHT.flasher, -c.x, -c.z, (flashTo - s) / (flashTo - flashFrom));
+      if (als === 'ALSF2' || als === 'MALSR') {
+        const flashFrom = (als === 'ALSF2' ? 1100 : 1600) * FT, flashTo = 2400 * FT;
+        for (let s = flashFrom; s <= flashTo + 1; s += 100 * FT) {
+          add(...at(s, 0), LIGHT.flasher, -c.x, -c.z, (flashTo - s) / (flashTo - flashFrom));
+        }
       }
+      // REIL (AIM 2-1-3): a pair of synchronized flashing lights, one each side of the threshold, 40 ft
+      // outside the runway edge (AC 150/5340-30), facing the approach. Phase 0 for both: they fire together,
+      // at the flashers' FLASHER_HZ (the REIL's own rate is not in the sources cited here), steady under reduced motion. Their
+      // phase is REIL_PHASE: the shader gives them a wider pulse, so a 30 fps frame always catches the flash.
+      if (als === 'REIL') {
+        for (const side of [-1, 1]) add(...at(0, side * (r.widthM / 2 + 40 * FT)), LIGHT.flasher, -c.x, -c.z, REIL_PHASE);
+      }
+      endId = '';
     }
   }
   return out;
@@ -213,7 +231,12 @@ void main() {
   if (aKind > 4.5 && aKind < 5.5) {
     // Sequenced flashers: one runs from the outer end to the threshold every 1 / FLASHER_HZ s.
     float t = fract(uTime * ${FLASHER_HZ.toFixed(1)});
-    float pulse = 1.0 - smoothstep(0.0, 0.05, abs(t - aPhase * 0.95));
+    // The distance to the lamp's moment wraps round the cycle (a phase-0 lamp fired only from one side and a
+    // frame-locked 30 fps clock could miss it every time: device panel, 0247). REILs (aPhase < 0, a lone pair)
+    // get a 0.12-cycle window: brighter than half for ~60 ms, longer than a 30 fps frame. Still one flash per cycle.
+    float d = abs(t - abs(aPhase) * 0.95);
+    d = min(d, 1.0 - d);
+    float pulse = 1.0 - smoothstep(0.0, aPhase < 0.0 ? 0.12 : 0.05, d);
     float a = mix(0.7, pulse, uFlash);
     on *= a * 1.6;
     size *= 1.0 + a * 0.8;
@@ -274,7 +297,7 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     lights.forEach((L, i) => {
       pos[i * 3] = L.x; pos[i * 3 + 2] = L.z;
       // Approach lights stand on masts over the terrain; runway lights sit just proud of it.
-      pos[i * 3 + 1] = heightAt(L.x, L.z) + (onMast(L.kind) ? 1.5 : 0.4);
+      pos[i * 3 + 1] = heightAt(L.x, L.z) + (onMast(L.kind, L.phase) ? 1.5 : 0.4);
       col.set(COLOURS[L.kind], i * 3);
       dir[i * 2] = L.dirX; dir[i * 2 + 1] = L.dirZ;
       kind[i] = L.kind; phase[i] = L.phase;
@@ -290,7 +313,7 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     points.name = `runwayLights:${id}`;
     points.renderOrder = 3;
     group.add(points);
-    fields.push({ points, g, pos, kind, n });
+    fields.push({ points, g, pos, kind, phase, n });
   }
   // The distance-remaining signs (0235): scenery by day and night, so beside the lights' group (which hides
   // by day), added to the scene the lights join; a canvas atlas, so only in a page (not Node tests).
@@ -305,11 +328,13 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     count: all.length,
     get flash() { return uniforms.uFlash.value; }, // 0: steady (reduced motion), 1: sequenced (0246)
     get signs() { return signs?.count ?? 0; },
+    // Approach lights, flashers and REILs laid out for one runway end (0247; e2e reads it under ?debug).
+    approachAt: (id) => all.reduce((n, L) => n + (L.end === id), 0),
     // Re-seat on the terrain once the elevation grid arrives.
     reseat() {
       signs?.reseat();
-      for (const { g, pos, kind, n } of fields) {
-        for (let i = 0; i < n; i++) pos[i * 3 + 1] = heightAt(pos[i * 3], pos[i * 3 + 2]) + (onMast(kind[i]) ? 1.5 : 0.4);
+      for (const { g, pos, kind, phase, n } of fields) {
+        for (let i = 0; i < n; i++) pos[i * 3 + 1] = heightAt(pos[i * 3], pos[i * 3 + 2]) + (onMast(kind[i], phase[i]) ? 1.5 : 0.4);
         g.attributes.position.needsUpdate = true;
         g.computeBoundingSphere();
       }
