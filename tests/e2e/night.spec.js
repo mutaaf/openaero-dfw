@@ -51,6 +51,7 @@ async function pickTime(page, label) {
 test.beforeEach(async ({ page }) => { await stubTiles(page); });
 
 test('at night the ground stays visible, and the sky has stars, the Moon and lit runways', async ({ page }) => {
+  test.setTimeout(120_000); // two time picks at full resolution: 40-57 s on CI against the 60 s default, a timeout on #402's run 3 (main too, 3 at once here)
   const errors = collectErrors(page);
   await enterCockpit(page);
   await pickTime(page, 'Day');
@@ -287,6 +288,7 @@ test('a night final to an end with no approach lights (KDAL 13R) has none laid o
 // Ticket 0251: each lighted field has its white-and-green beacon (AIM 2-1-9; the 5010 record lists one at all
 // six), one per airport, in the runway lights' chunk; flashing at night, not drawn by day in VFR.
 test('a night final from 10 NM to KDFW has the field\'s one beacon laid out with the lights; by day nothing is drawn (0251)', async ({ page }) => {
+  test.setTimeout(120_000); // two pinned-clock samples and a Day pick: ~55 s with 3 workers on a 4-core box, 23 s alone
   const errors = collectErrors(page);
   await page.goto(`${BASE}?debug`);
   await page.locator('#onboardingModal').waitFor({ state: 'visible' });
@@ -305,20 +307,27 @@ test('a night final from 10 NM to KDFW has the field\'s one beacon laid out with
     const api = window.openaeroRunwayLights, update = api.update;
     api.update = (t, px, night, eye, vis, ceil) => update(t, px, night, eye, vis, ceil, window.__beaconT);
   });
+  // Paused, the view holds still between the projection and the screenshot: on a loaded runner the camera was
+  // still settling after the teleport and the first sample read the dark ground beside the beacon (CI x3).
+  await page.evaluate(() => document.getElementById('btnPause').click());
+  await expect.poll(async () => (await snap(page)).paused).toBe(true);
   const style = await page.addStyleTag({ content: 'body * { visibility: hidden !important; } #simCanvas { visibility: visible !important; }' });
   const beaconPixel = async (t) => {
     await page.evaluate((t) => { window.__beaconT = t; }, t);
-    await page.waitForTimeout(200);
-    const uv = await page.evaluate(() => new Promise((res) => {
+    // Wait for the second frame drawn with the pinned clock, not a fixed delay: on a loaded runner the first
+    // screenshot after a 200 ms wait still showed a frame from before the pin (dark at the white peak, CI x3).
+    const uv = await page.evaluate((t) => new Promise((res) => {
       const pts = window.openaeroRunwayLights.points.children.find((c) => c.name === 'runwayLights:KDFW');
+      let seen = 0;
       pts.onBeforeRender = (r, sc, cam) => {
+        if (Math.abs(pts.material.uniforms.uBeaconT.value - t % 40) > 1e-6 || ++seen < 2) return;
         pts.onBeforeRender = () => {};
         const k = pts.geometry.attributes.aKind.array, p = pts.geometry.attributes.position.array;
         const j = k.indexOf(8);
         const v = new cam.position.constructor(p[j * 3], p[j * 3 + 1], p[j * 3 + 2]).project(cam);
         res([(v.x + 1) / 2, (1 - v.y) / 2]);
       };
-    }));
+    }), t);
     const png = await page.locator('#simCanvas').screenshot();
     return page.evaluate(async ([b64, u, v]) => {
       const img = new Image();
