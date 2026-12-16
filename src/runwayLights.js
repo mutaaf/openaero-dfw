@@ -78,11 +78,13 @@ export function createTouchdownFeel(sim, root, audio, reducedMotion) {
 }
 
 const FT = 0.3048;
-export const LIGHT = { edge: 0, centre: 1, threshold: 2, end: 3, approach: 4, flasher: 5, centreRed: 6, tdz: 7 };
+export const LIGHT = { edge: 0, centre: 1, threshold: 2, end: 3, approach: 4, flasher: 5, centreRed: 6, tdz: 7, beacon: 8 };
 // Approach lights and flashers stand on masts; everything else is set in or beside the pavement.
 // A REIL (0247) is a flasher with phase REIL_PHASE: low and frangible beside the threshold lights, not on a mast.
 export const REIL_PHASE = -1;
 const onMast = (kind, phase) => (kind === LIGHT.approach || kind === LIGHT.flasher) && phase !== REIL_PHASE;
+// Height over the terrain: the beacon (0251) on its tower, approach lights on masts, the rest proud of the ground.
+const lift = (kind, phase) => (kind === LIGHT.beacon ? BEACON_MAST_M : onMast(kind, phase) ? 1.5 : 0.4);
 const COLOURS = [
   [1, 0.93, 0.78],  // edge: warm white incandescent
   [0.92, 0.95, 1],  // centreline: white
@@ -92,7 +94,53 @@ const COLOURS = [
   [0.85, 0.92, 1],  // flashers: blue-white strobes
   [1, 0.12, 0.08],  // centreline, red (the last 3,000 ft): the end bar's red
   [0.92, 0.95, 1],  // touchdown zone bars: white
+  [1, 1, 1],        // airport beacon: white; the shader turns every other flash green (BEACON_GREEN)
 ];
+
+// The airport beacon (0251). AIM 2-1-9 (FAA AIM, chap. 2 sec. 1, read 2026-12-16): a lighted land airport's
+// beacon flashes white and green alternately, 24 to 30 flashes a minute in total, operated from dusk to dawn
+// and often by day in IFR weather (the runway lights' own on rule, `update`). The FAA 5010 record (AirNav,
+// effective 26 November 2026) lists "Beacon: white-green (lighted land airport), operates sunset to sunrise"
+// for all six fields; none is military (no doubled white flash). The record gives no beacon position, so it
+// stands near the runways' geometric centre (the airport reference point's definition), moved BEACON_CLEAR_M
+// off any runway it would sit on: an approximation, not a survey. A rotating beacon is a pair of lenses, so the
+// flashes are BEACON_FPM / 60 a second (0.45 Hz, far under 0246's 3 Hz) and each colour half as often.
+export const BEACON_FPM = 27;
+export const BEACON_CLEAR_M = 250;
+export const BEACON_MAST_M = 15; // about 50 ft: a tower over the hangars (approximate)
+export const BEACON_WIN = 0.12; // the pulse's half-width, a share of one flash interval: over half bright for 0.27 s
+export const BEACON_GREEN = [0.2, 1, 0.35]; // the threshold lights' green
+const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+// Pure: the beacon seen at sim clock t (s): level 0-1 (1 at a flash) and whether this flash is the green one.
+// The shader computes the same (VERT); under reduced motion the level holds at 0.7 and the colour still alternates.
+export function beaconLight(t) {
+  const k = t * BEACON_FPM / 60; // flashes since t = 0
+  const f = k - Math.floor(k);
+  return { level: 1 - smooth(0, BEACON_WIN, Math.min(f, 1 - f)), green: Math.floor(k + 0.5) % 2 === 1 };
+}
+
+// Pure: where an airport's beacon stands, from its runways (sim metres). The centre of the runways' midpoints; if
+// that is within BEACON_CLEAR_M of a runway's centreline (a single runway, or between close parallels), it moves
+// square to the first runway, to its left, until it is BEACON_CLEAR_M clear of every runway parallel to it.
+export function beaconSpot(runways) {
+  let x = 0, z = 0;
+  for (const r of runways) { x += (r.ax + r.bx) / 2; z += (r.az + r.bz) / 2; }
+  x /= runways.length; z /= runways.length;
+  const off = (r, px, pz, nx, nz) => (px - r.ax) * nx + (pz - r.az) * nz;
+  const unit = (r) => ({ x: (r.bx - r.ax) / r.lengthM, z: (r.bz - r.az) / r.lengthM });
+  const near = runways.some((r) => { const d = unit(r); return Math.abs(off(r, x, z, d.z, -d.x)) < BEACON_CLEAR_M; });
+  if (near) {
+    const d0 = unit(runways[0]), nx = d0.z, nz = -d0.x;
+    let lo = Infinity;
+    for (const r of runways) {
+      const d = unit(r);
+      if (Math.abs(d.x * d0.x + d.z * d0.z) > 0.87) lo = Math.min(lo, off(r, x, z, nx, nz)); // within 30° of the first
+    }
+    const t = BEACON_CLEAR_M - lo;
+    x += nx * t; z += nz * t;
+  }
+  return { x, z };
+}
 
 // The centreline light `toEndM` short of the end a pilot is rolling towards (AC 150/5340-30J 3.3.1.2):
 // white, then from 3,000 ft to go red and white alternately, starting with red, then red from 1,000 ft.
@@ -203,6 +251,12 @@ export function layoutRunwayLights(runways, endById) {
       endId = '';
     }
   }
+  // One beacon per airport (0251), omnidirectional: a rotating beacon sweeps every bearing.
+  for (const id of new Set(runways.map((r) => r.airport))) {
+    airport = id;
+    const { x, z } = beaconSpot(runways.filter((r) => r.airport === id));
+    add(x, z, LIGHT.beacon);
+  }
   return out;
 }
 
@@ -241,22 +295,33 @@ void main() {
     on *= a * 1.6;
     size *= 1.0 + a * 0.8;
   }
+  vec3 col = aCol;
+  if (aKind > 7.5) {
+    // The airport beacon (0251, beaconLight): a flash every ${(60 / BEACON_FPM).toFixed(2)} s, white and green in turn.
+    float k = uTime * ${(BEACON_FPM / 60).toFixed(4)};
+    float f = fract(k);
+    float pulse = 1.0 - smoothstep(0.0, ${BEACON_WIN.toFixed(2)}, min(f, 1.0 - f));
+    float a = mix(0.7, pulse, uFlash);
+    if (mod(floor(k + 0.5), 2.0) > 0.5) col = vec3(${BEACON_GREEN.map((v) => v.toFixed(2)).join(', ')});
+    on *= a * 1.8;
+    size *= 1.2 + a;
+  }
   // Far edge and centreline lights shrink a little, never below a pixel and a half by day and
   // three at night. Threshold, end and approach lights and flashers (kind > 1.5), the most
   // intense lamps and the approach's transition cue (FAA AIM 2-1-1), keep their size out to
   // 10 NM: on screen, size stands for intensity, not the lamp (0068). The centreline's red and the
   // touchdown zone's bars (kinds 6, 7: 0234) are in-pavement lamps like the centreline's white.
-  size *= clamp(9000.0 / (dist + 3000.0), aKind > 1.5 && aKind < 5.5 ? 1.0 : 0.55, 1.4);
+  size *= clamp(9000.0 / (dist + 3000.0), (aKind > 1.5 && aKind < 5.5) || aKind > 7.5 ? 1.0 : 0.55, 1.4);
   // Touchdown zone bars: 100 ft apart down the runway, they stack ~9 deep per pixel on a 1 km final; a
   // smaller, dimmer sprite keeps the two rows from merging into one white band over the threshold's green.
-  if (aKind > 6.5) { size *= 0.6; on *= 0.6; }
+  if (aKind > 6.5 && aKind < 7.5) { size *= 0.6; on *= 0.6; }
   gl_PointSize = max((1.5 + 1.5 * uNight) * max(1.0, uPx), size * uPx);
   // A lamp outshines the haze a surface fades into (Allard's law: lights carry ~3x the visibility),
   // so the scene's fog dims it only past a 1 SM fog's density: never on a clear or hazy day, by
   // ~2 km in 1/2 SM, and at once inside a cloud (0092: the low-ceiling ILS's in-cloud fog).
   float thick = max(0.0, fogDensity - 9.4e-4) * dist;
   vA = on * facing * exp(-thick * thick);
-  vCol = aCol;
+  vCol = col;
   gl_Position = projectionMatrix * viewMatrix * wp;
   // A light facing away is dark: clip it before the rasterizer sets up its quad.
   if (vA < 0.004) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
@@ -297,7 +362,7 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     lights.forEach((L, i) => {
       pos[i * 3] = L.x; pos[i * 3 + 2] = L.z;
       // Approach lights stand on masts over the terrain; runway lights sit just proud of it.
-      pos[i * 3 + 1] = heightAt(L.x, L.z) + (onMast(L.kind, L.phase) ? 1.5 : 0.4);
+      pos[i * 3 + 1] = heightAt(L.x, L.z) + lift(L.kind, L.phase);
       col.set(COLOURS[L.kind], i * 3);
       dir[i * 2] = L.dirX; dir[i * 2 + 1] = L.dirZ;
       kind[i] = L.kind; phase[i] = L.phase;
@@ -330,11 +395,13 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     get signs() { return signs?.count ?? 0; },
     // Approach lights, flashers and REILs laid out for one runway end (0247; e2e reads it under ?debug).
     approachAt: (id) => all.reduce((n, L) => n + (L.end === id), 0),
+    // Beacons laid out at one airport (0251; e2e reads it under ?debug).
+    beaconAt: (id) => all.reduce((n, L) => n + (L.kind === LIGHT.beacon && L.airport === id), 0),
     // Re-seat on the terrain once the elevation grid arrives.
     reseat() {
       signs?.reseat();
       for (const { g, pos, kind, phase, n } of fields) {
-        for (let i = 0; i < n; i++) pos[i * 3 + 1] = heightAt(pos[i * 3], pos[i * 3 + 2]) + (onMast(kind[i], phase[i]) ? 1.5 : 0.4);
+        for (let i = 0; i < n; i++) pos[i * 3 + 1] = heightAt(pos[i * 3], pos[i * 3 + 2]) + lift(kind[i], phase[i]);
         g.attributes.position.needsUpdate = true;
         g.computeBoundingSphere();
       }

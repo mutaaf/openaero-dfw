@@ -1,12 +1,12 @@
 ---
 id: 0251
 title: Each lighted airport shows its rotating beacon at night (white and green, 24-30 flashes a minute)
-status: ready
+status: shipped
 priority: P2
 size: S
 lens: authenticity
 created: 2026-12-16
-pr:
+pr: 402
 ---
 
 ## Why

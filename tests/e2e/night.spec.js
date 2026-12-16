@@ -281,3 +281,23 @@ test('a night final to an end with no approach lights (KDAL 13R) has none laid o
   expect(n).toEqual([0, 99, 2, 154, 99]);
   expect(errors).toEqual([]);
 });
+
+// Ticket 0251: each lighted field has its white-and-green beacon (AIM 2-1-9; the 5010 record lists one at all
+// six), one per airport, in the runway lights' chunk; flashing at night, not drawn by day in VFR.
+test('a night final from 10 NM to KDFW has the field\'s one beacon laid out with the lights; by day nothing is drawn (0251)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(`${BASE}?debug`);
+  await page.locator('#onboardingModal').waitFor({ state: 'visible' });
+  await page.locator('#btnStartFlight').click();
+  await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
+  await pickTime(page, 'Night');
+  await expect.poll(async () => (await snap(page)).sky.runwayLights, { timeout: 15_000 }).toBeGreaterThan(5000);
+  await page.evaluate(() => window.openaeroDebugFinal('KDFW', '35C', 10));
+  expect((await snap(page)).activeRunway).toBe('KDFW_35C');
+  const n = await page.evaluate(() => ['KDFW', 'KDAL', 'KAFW', 'KADS', 'KGKY', 'KFTW', 'KXXX'].map((id) => window.openaeroRunwayLights.beaconAt(id)));
+  expect(n).toEqual([1, 1, 1, 1, 1, 1, 0]);
+  await expect.poll(() => page.evaluate(() => window.openaeroRunwayLights.points.visible)).toBe(true);
+  await pickTime(page, 'Day');
+  await expect.poll(() => page.evaluate(() => window.openaeroRunwayLights.points.visible), { timeout: 15_000 }).toBe(false);
+  expect(errors).toEqual([]);
+});
