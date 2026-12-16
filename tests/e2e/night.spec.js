@@ -246,6 +246,7 @@ test('the landing light lights the ground ahead at 100 ft on a night final, and 
   await page.locator('#onboardingModal').waitFor({ state: 'hidden' });
   await expect.poll(() => page.evaluate(() => !!window.openaeroLandingLight), { timeout: 15_000 }).toBe(true);
   const night = await lightOnOff(page);
+  console.log('[0076 night]', JSON.stringify(night));
   // ~100 ft at the spawn, paused one frame after the teleport.
   expect(night.agl, JSON.stringify(night)).toBeGreaterThan(60);
   expect(night.agl, JSON.stringify(night)).toBeLessThan(120);
@@ -258,6 +259,7 @@ test('the landing light lights the ground ahead at 100 ft on a night final, and 
   await pickTime(page, 'Day');
   await expect.poll(async () => (await snap(page)).sky.cityLights, { timeout: 15_000 }).toBe(0);
   const day = await lightOnOff(page);
+  console.log('[0076 day]', JSON.stringify(day), JSON.stringify(await page.evaluate(() => [window.openaeroRunwayLights?.points.visible, window.openaeroDebug().sky])));
   expect(day.on).toMatchObject({ on: true, lit: false });
   expect(day.up, JSON.stringify(day)).toBe(0); // identical frames
   expect(day.down, JSON.stringify(day)).toBe(0);
@@ -334,10 +336,13 @@ test('a night final from 10 NM to KDFW has the field\'s one beacon laid out with
   };
   const white = await beaconPixel(0), green = await beaconPixel(60 / 27);
   await style.evaluate((el) => el.remove());
+  console.log('[0251 beacon px]', JSON.stringify({ white, green }));
   expect(Math.min(...white), `white ${white}`).toBeGreaterThan(200);
   expect(green[1], `green ${green}`).toBeGreaterThan(150);
   expect(green[1] - green[0], `green ${green}`).toBeGreaterThan(60);
   await pickTime(page, 'Day');
+  await page.waitForTimeout(2000);
+  console.log('[0251 day]', JSON.stringify(await page.evaluate(() => { const d = window.openaeroDebug(); return { vis: window.openaeroRunwayLights.points.visible, sky: d.sky, wx: d.wx, weather: d.weather }; })));
   await expect.poll(() => page.evaluate(() => window.openaeroRunwayLights.points.visible), { timeout: 15_000 }).toBe(false);
   expect(errors).toEqual([]);
 });
