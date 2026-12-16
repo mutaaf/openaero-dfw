@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { layoutRunwayLights, LIGHT, tdzLastBarFt } from '../../src/runwayLights.js';
+import { layoutRunwayLights, LIGHT, tdzLastBarFt, REIL_PHASE } from '../../src/runwayLights.js';
 import { RUNWAYS_GEOM, RUNWAY_ENDS, runwayEndById, runwayEnd, courseVector } from '../../src/airports.js';
 
 const FT = 0.3048;
@@ -239,7 +240,7 @@ describe('approach lighting per real runway end (ticket 0247)', () => {
       for (const p of f) {
         expect(Math.abs(p.before), e.id).toBeLessThan(0.5);
         expect(Math.abs(p.cross) - e.widthM / 2, e.id).toBeCloseTo(40 * FT, 0);
-        expect(p.L.phase).toBe(f[0].L.phase);
+        expect(p.L.phase).toBe(REIL_PHASE); // both the same: they fire together, low beside the threshold (not on a mast)
         expect(p.L.dirX * c.x + p.L.dirZ * c.z).toBeLessThan(-0.99);
       }
     }
@@ -252,5 +253,26 @@ describe('approach lighting per real runway end (ticket 0247)', () => {
     const out = lights.filter((L) => L.airport === 'KDAL').map((L) => onApproach(e, L))
       .filter((p) => p.before > e.displacedM + 5 && Math.abs(p.cross) < 30);
     expect(out).toEqual([]);
+  });
+});
+
+// 0247 device panel: the flasher pulse as the shader computes it, sampled by a frame-locked clock. A phase-0 lamp
+// fired from one side only and a 30 fps frame could miss it on every cycle; a REIL pair alone must always be seen.
+describe('the flashers are caught by a 30 fps frame (0247)', () => {
+  const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const pulse = (time, phase) => {
+    const t = (time * 2) % 1;
+    let d = Math.abs(t - Math.abs(phase) * 0.95); d = Math.min(d, 1 - d);
+    return 1 - smooth(0, phase < 0 ? 0.12 : 0.05, d);
+  };
+  it('a REIL peaks over 0.5 at 30 fps whatever the clock\'s offset; the shader carries the same math', () => {
+    for (let off = 0; off < 1 / 30; off += 0.0005) {
+      let peak = 0;
+      for (let f = 0; f < 30; f++) peak = Math.max(peak, pulse(off + f / 30, REIL_PHASE));
+      expect(peak, `offset ${off}`).toBeGreaterThan(0.5);
+    }
+    const src = readFileSync(new URL('../../src/runwayLights.js', import.meta.url), 'utf8');
+    expect(src).toContain('d = min(d, 1.0 - d);');
+    expect(src).toContain('smoothstep(0.0, aPhase < 0.0 ? 0.12 : 0.05, d)');
   });
 });

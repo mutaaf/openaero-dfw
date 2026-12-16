@@ -80,7 +80,9 @@ export function createTouchdownFeel(sim, root, audio, reducedMotion) {
 const FT = 0.3048;
 export const LIGHT = { edge: 0, centre: 1, threshold: 2, end: 3, approach: 4, flasher: 5, centreRed: 6, tdz: 7 };
 // Approach lights and flashers stand on masts; everything else is set in or beside the pavement.
-const onMast = (kind) => kind === LIGHT.approach || kind === LIGHT.flasher;
+// A REIL (0247) is a flasher with phase REIL_PHASE: low and frangible beside the threshold lights, not on a mast.
+export const REIL_PHASE = -1;
+const onMast = (kind, phase) => (kind === LIGHT.approach || kind === LIGHT.flasher) && phase !== REIL_PHASE;
 const COLOURS = [
   [1, 0.93, 0.78],  // edge: warm white incandescent
   [0.92, 0.95, 1],  // centreline: white
@@ -193,9 +195,10 @@ export function layoutRunwayLights(runways, endById) {
       }
       // REIL (AIM 2-1-3): a pair of synchronized flashing lights, one each side of the threshold, 40 ft
       // outside the runway edge (AC 150/5340-30), facing the approach. Phase 0 for both: they fire together,
-      // at the flashers' FLASHER_HZ (the FAA's REIL flashes 120 a minute), steady under reduced motion.
+      // at the flashers' FLASHER_HZ (the FAA's REIL flashes 120 a minute), steady under reduced motion. Their
+      // phase is REIL_PHASE: the shader gives them a wider pulse, so a 30 fps frame always catches the flash.
       if (als === 'REIL') {
-        for (const side of [-1, 1]) add(...at(0, side * (r.widthM / 2 + 40 * FT)), LIGHT.flasher, -c.x, -c.z, 0);
+        for (const side of [-1, 1]) add(...at(0, side * (r.widthM / 2 + 40 * FT)), LIGHT.flasher, -c.x, -c.z, REIL_PHASE);
       }
       endId = '';
     }
@@ -228,7 +231,12 @@ void main() {
   if (aKind > 4.5 && aKind < 5.5) {
     // Sequenced flashers: one runs from the outer end to the threshold every 1 / FLASHER_HZ s.
     float t = fract(uTime * ${FLASHER_HZ.toFixed(1)});
-    float pulse = 1.0 - smoothstep(0.0, 0.05, abs(t - aPhase * 0.95));
+    // The distance to the lamp's moment wraps round the cycle (a phase-0 lamp fired only from one side and a
+    // frame-locked 30 fps clock could miss it every time: device panel, 0247). REILs (aPhase < 0, a lone pair)
+    // get a 0.12-cycle window: brighter than half for ~60 ms, longer than a 30 fps frame. Still one flash per cycle.
+    float d = abs(t - abs(aPhase) * 0.95);
+    d = min(d, 1.0 - d);
+    float pulse = 1.0 - smoothstep(0.0, aPhase < 0.0 ? 0.12 : 0.05, d);
     float a = mix(0.7, pulse, uFlash);
     on *= a * 1.6;
     size *= 1.0 + a * 0.8;
@@ -289,7 +297,7 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     lights.forEach((L, i) => {
       pos[i * 3] = L.x; pos[i * 3 + 2] = L.z;
       // Approach lights stand on masts over the terrain; runway lights sit just proud of it.
-      pos[i * 3 + 1] = heightAt(L.x, L.z) + (onMast(L.kind) ? 1.5 : 0.4);
+      pos[i * 3 + 1] = heightAt(L.x, L.z) + (onMast(L.kind, L.phase) ? 1.5 : 0.4);
       col.set(COLOURS[L.kind], i * 3);
       dir[i * 2] = L.dirX; dir[i * 2 + 1] = L.dirZ;
       kind[i] = L.kind; phase[i] = L.phase;
@@ -305,7 +313,7 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     points.name = `runwayLights:${id}`;
     points.renderOrder = 3;
     group.add(points);
-    fields.push({ points, g, pos, kind, n });
+    fields.push({ points, g, pos, kind, phase, n });
   }
   // The distance-remaining signs (0235): scenery by day and night, so beside the lights' group (which hides
   // by day), added to the scene the lights join; a canvas atlas, so only in a page (not Node tests).
@@ -325,8 +333,8 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     // Re-seat on the terrain once the elevation grid arrives.
     reseat() {
       signs?.reseat();
-      for (const { g, pos, kind, n } of fields) {
-        for (let i = 0; i < n; i++) pos[i * 3 + 1] = heightAt(pos[i * 3], pos[i * 3 + 2]) + (onMast(kind[i]) ? 1.5 : 0.4);
+      for (const { g, pos, kind, phase, n } of fields) {
+        for (let i = 0; i < n; i++) pos[i * 3 + 1] = heightAt(pos[i * 3], pos[i * 3 + 2]) + (onMast(kind[i], phase[i]) ? 1.5 : 0.4);
         g.attributes.position.needsUpdate = true;
         g.computeBoundingSphere();
       }
