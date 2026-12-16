@@ -30,7 +30,7 @@ cycle), on at night or under the IFR-weather rule the lights already use (AIM 2-
 to dawn and in IFR weather; reuse `uNight` and the visibility gate already in `update`). Drawn as
 one extra point sprite pair in the existing single Points draw; no new draw call, no per-frame
 allocation. Reduced motion (invariant 7): hold a steady white and green alternation under 3 Hz
-(already 0.9 Hz here), no change needed, but add it to 0246's flash table.
+(0.45 Hz here), no change needed, but add it to 0246's flash table.
 
 ## Acceptance criteria
 - [ ] Unit card: the flash period gives 24-30 flashes a minute, alternates white/green, and is

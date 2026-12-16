@@ -297,6 +297,41 @@ test('a night final from 10 NM to KDFW has the field\'s one beacon laid out with
   const n = await page.evaluate(() => ['KDFW', 'KDAL', 'KAFW', 'KADS', 'KGKY', 'KFTW', 'KXXX'].map((id) => window.openaeroRunwayLights.beaconAt(id)));
   expect(n).toEqual([1, 1, 1, 1, 1, 1, 0]);
   await expect.poll(() => page.evaluate(() => window.openaeroRunwayLights.points.visible)).toBe(true);
+  // From 10 NM it shows as a coloured point: at its projected pixel, a white flash and a green one within ~6 s
+  // (a flash every 2.2 s; dark between them).
+  const style = await page.addStyleTag({ content: 'body * { visibility: hidden !important; } #simCanvas { visibility: visible !important; }' });
+  const seen = new Set();
+  for (let i = 0; i < 24 && seen.size < 2; i++) {
+    const uv = await page.evaluate(() => new Promise((res) => {
+      const pts = window.openaeroRunwayLights.points.children.find((c) => c.name === 'runwayLights:KDFW');
+      pts.onBeforeRender = (r, sc, cam) => {
+        pts.onBeforeRender = () => {};
+        const k = pts.geometry.attributes.aKind.array, p = pts.geometry.attributes.position.array;
+        const j = k.indexOf(8);
+        const v = new cam.position.constructor(p[j * 3], p[j * 3 + 1], p[j * 3 + 2]).project(cam);
+        res([(v.x + 1) / 2, (1 - v.y) / 2]);
+      };
+    }));
+    const png = await page.locator('#simCanvas').screenshot();
+    const c = await page.evaluate(async ([b64, u, v]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const cv = document.createElement('canvas');
+      cv.width = img.width; cv.height = img.height;
+      const ctx = cv.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const d = ctx.getImageData(Math.round(u * img.width) - 5, Math.round(v * img.height) - 5, 11, 11).data;
+      let best = [0, 0, 0];
+      for (let q = 0; q < d.length; q += 4) if (d[q] + d[q + 1] + d[q + 2] > best[0] + best[1] + best[2]) best = [d[q], d[q + 1], d[q + 2]];
+      return best;
+    }, [png.toString('base64'), ...uv]);
+    if (c[1] > 150 && c[1] > c[0] + 60) seen.add('green');
+    else if (Math.min(...c) > 200) seen.add('white');
+    await page.waitForTimeout(250);
+  }
+  await style.evaluate((el) => el.remove());
+  expect([...seen].sort()).toEqual(['green', 'white']);
   await pickTime(page, 'Day');
   await expect.poll(() => page.evaluate(() => window.openaeroRunwayLights.points.visible), { timeout: 15_000 }).toBe(false);
   expect(errors).toEqual([]);

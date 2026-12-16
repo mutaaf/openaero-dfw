@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { layoutRunwayLights, LIGHT, tdzLastBarFt, REIL_PHASE, BEACON_FPM, BEACON_CLEAR_M, beaconLight, beaconSpot } from '../../src/runwayLights.js';
+import { layoutRunwayLights, LIGHT, tdzLastBarFt, REIL_PHASE, BEACON_FPM, BEACON_CLEAR_M, beaconLight, beaconSpot, beaconOn, gapToRunway } from '../../src/runwayLights.js';
 import { RUNWAYS_GEOM, RUNWAY_ENDS, runwayEndById, runwayEnd, courseVector } from '../../src/airports.js';
 
 const FT = 0.3048;
@@ -316,7 +316,24 @@ describe('the airport beacon (ticket 0251)', () => {
     expect(beaconSpot(dfw).x).toBeCloseTo(cx, 6);
   });
 
-  it('flashes 24-30 times a minute, white and green in turn, as a pure function of the sim clock', () => {
+  it('a crossing runway near the centre pushes the beacon clear of it, never back onto another (physics panel)', () => {
+    const rw = (ax, az, bx, bz) => ({ ax, az, bx, bz, lengthM: Math.hypot(bx - ax, bz - az) });
+    // Two N-S parallels 1,200 m apart and an E-W runway through the middle: the centre sits on the crossing runway.
+    const rs = [rw(-600, -1500, -600, 1500), rw(600, -1500, 600, 1500), rw(-1000, 0, 1000, 0)];
+    const s = beaconSpot(rs);
+    for (const r of rs) expect(gapToRunway(r, s.x, s.z)).toBeGreaterThan(BEACON_CLEAR_M - 1);
+  });
+
+  it('on at night; by day only under 3 SM or a ceiling under 1,000 ft (AIM 2-1-9)', () => {
+    expect(beaconOn(1)).toBe(true);
+    expect(beaconOn(0, 10, null)).toBe(false);
+    expect(beaconOn(0, 4, null)).toBe(false); // marginal VFR: the runway lights are on (under 5 SM), the beacon is not
+    expect(beaconOn(0, 2.5, null)).toBe(true);
+    expect(beaconOn(0, 10, 800)).toBe(true);
+    expect(beaconOn(0, 10, 1500)).toBe(false);
+  });
+
+  it('flashes 24-30 times a minute, white and green in turn, as a pure function of the clock', () => {
     expect(BEACON_FPM).toBeGreaterThanOrEqual(24);
     expect(BEACON_FPM).toBeLessThanOrEqual(30);
     // Count the flashes (level rising through 0.5) and their colours over one minute at 1 ms.

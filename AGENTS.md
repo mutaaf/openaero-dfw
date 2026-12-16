@@ -617,8 +617,8 @@ src/runwayLights.js lazy chunk: edge/centreline/threshold/end lights and ALSF-2/
                     every 100 ft from 100 ft to 3,000 ft or half the runway under 6,000 ft, inner lights 36 ft apart, facing the approach;
                     a simplification: every end of a centreline runway gets them, not only the Chart Supplement's TDZL ends; drawn at
                     0.6 size and intensity so the rows stay apart on final). One airport beacon per field (0251, LIGHT.beacon, AIM 2-1-9 +
-                    the 5010 record: white and green in turn, BEACON_FPM 27 a minute, `beaconLight` pure; on the lights' own rule; 15 m up near the
-                    runways' centre, moved 250 m off any runway it would sit on: approximate, no survey; ?debug beaconAt(id)). Re-exports landingLight.js, so the landing light shares its chunk (no boot name)
+                    the 5010 record: white and green in turn, BEACON_FPM 27 a minute, `beaconLight` pure; `beaconOn`: night, or by day under 3 SM or a 1,000 ft ceiling; 15 m up near the
+                    runways' centre, moved 300 m off any runway it would sit on: approximate, no survey; ?debug beaconAt(id)). Re-exports landingLight.js, so the landing light shares its chunk (no boot name)
 src/runwaySigns.js  runway distance-remaining signs (0235, in runwayLights.js's chunk, added beside its group on 'added'):
                     AC 150/5340-18H ch. 2 preferred method (double-faced, one side: left of the le end's direction; half the
                     excess over whole thousands added at each end; near side 60 ft off the pavement edge, Table 2-1 size 4; one black cabinet, both faces as wide).
