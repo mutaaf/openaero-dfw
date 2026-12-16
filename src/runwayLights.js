@@ -1,9 +1,10 @@
 // Runway and approach lighting (ticket 0011), laid out from the surveyed runway ends the way
 // the FAA lays it out (AC 150/5340-30): white edge lights every 200 ft, centreline lights
 // every 50 ft on the long instrument runways, green threshold bars facing the approach and
-// red end bars facing the rollout, and an approach light system on every end: ALSF-2-style
-// (2,400 ft, a light bar every 100 ft, 1,000 ft crossbar, sequenced flashers racing to the
-// threshold twice a second) on the big airline runways, MALSR (1,400 ft) elsewhere.
+// red end bars facing the rollout, and each end's approach lighting as its FAA record has it (0247,
+// airports.js `als`): ALSF-2-style (2,400 ft, a light bar every 100 ft, 1,000 ft crossbar, sequenced
+// flashers racing to the threshold twice a second), MALSR (1,400 ft of bars, its flashers out to
+// 2,400 ft), MALS (the bars alone), REIL (two synchronized flashers beside the threshold) or none.
 // One Points draw call per airport (culled off screen and beyond range); lights keep a constant on-screen size like the real thing at range,
 // fade in at dusk, and are directional where real fixtures are (thresholds, ends, approach).
 // The centreline is colour-coded towards the far end and the touchdown zone has its bars (0234), per
@@ -110,8 +111,9 @@ export function tdzLastBarFt(lengthFt) {
 // the outer end, 1 at the threshold).
 export function layoutRunwayLights(runways, endById) {
   const out = [];
-  let airport = '';
-  const add = (x, z, kind, dirX = 0, dirZ = 0, phase = 0) => out.push({ x, z, kind, dirX, dirZ, phase, airport });
+  let airport = '', endId = '';
+  // `end`: the runway end an approach light or REIL belongs to ('' for the runway's own lights).
+  const add = (x, z, kind, dirX = 0, dirZ = 0, phase = 0) => out.push({ x, z, kind, dirX, dirZ, phase, airport, end: endId });
   for (const r of runways) {
     airport = r.airport;
     const [a, b] = r.ends.map(endById);
@@ -168,21 +170,34 @@ export function layoutRunwayLights(runways, endById) {
           }
         }
       }
-      // Approach lights, out from the threshold against the landing direction: steady bars,
-      // the 1,000 ft crossbar, then the flashers out to 2,400 ft.
-      const big = len > 2300 && r.widthM >= 45;
-      const bars = (big ? 2400 : 1400) * FT;
-      const flashFrom = (big ? 1100 : 1600) * FT, flashTo = 2400 * FT;
+      // Approach lights, out from the threshold against the landing direction, as this end's FAA record
+      // has them (0247, end.als; an end without one, such as a test's runway, falls back to the size rule):
+      // steady bars, the 1,000 ft crossbar, then the flashers out to 2,400 ft (MALS: none).
+      const als = end.als ?? (len > 2300 && r.widthM >= 45 ? 'ALSF2' : 'MALSR');
       const at = (s, o) => [end.thrX - c.x * s + l.x * o, end.thrZ - c.z * s + l.z * o];
-      for (let s = 100 * FT; s <= bars + 1; s += 100 * FT) {
-        for (let k = -2; k <= 2; k++) add(...at(s, k * 1.05), LIGHT.approach, -c.x, -c.z);
-        if (Math.abs(s - 1000 * FT) < 1) {
-          for (const side of [-1, 1]) for (let k = 3; k <= 12; k++) add(...at(s, side * k * 1.5), LIGHT.approach, -c.x, -c.z);
+      endId = end.id;
+      if (als === 'ALSF2' || als === 'MALSR' || als === 'MALS') {
+        const bars = (als === 'ALSF2' ? 2400 : 1400) * FT;
+        for (let s = 100 * FT; s <= bars + 1; s += 100 * FT) {
+          for (let k = -2; k <= 2; k++) add(...at(s, k * 1.05), LIGHT.approach, -c.x, -c.z);
+          if (Math.abs(s - 1000 * FT) < 1) {
+            for (const side of [-1, 1]) for (let k = 3; k <= 12; k++) add(...at(s, side * k * 1.5), LIGHT.approach, -c.x, -c.z);
+          }
         }
       }
-      for (let s = flashFrom; s <= flashTo + 1; s += 100 * FT) {
-        add(...at(s, 0), LIGHT.flasher, -c.x, -c.z, (flashTo - s) / (flashTo - flashFrom));
+      if (als === 'ALSF2' || als === 'MALSR') {
+        const flashFrom = (als === 'ALSF2' ? 1100 : 1600) * FT, flashTo = 2400 * FT;
+        for (let s = flashFrom; s <= flashTo + 1; s += 100 * FT) {
+          add(...at(s, 0), LIGHT.flasher, -c.x, -c.z, (flashTo - s) / (flashTo - flashFrom));
+        }
       }
+      // REIL (AIM 2-1-3): a pair of synchronized flashing lights, one each side of the threshold, 40 ft
+      // outside the runway edge (AC 150/5340-30), facing the approach. Phase 0 for both: they fire together,
+      // at the flashers' FLASHER_HZ (the FAA's REIL flashes 120 a minute), steady under reduced motion.
+      if (als === 'REIL') {
+        for (const side of [-1, 1]) add(...at(0, side * (r.widthM / 2 + 40 * FT)), LIGHT.flasher, -c.x, -c.z, 0);
+      }
+      endId = '';
     }
   }
   return out;
@@ -305,6 +320,8 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
     count: all.length,
     get flash() { return uniforms.uFlash.value; }, // 0: steady (reduced motion), 1: sequenced (0246)
     get signs() { return signs?.count ?? 0; },
+    // Approach lights, flashers and REILs laid out for one runway end (0247; e2e reads it under ?debug).
+    approachAt: (id) => all.reduce((n, L) => n + (L.end === id), 0),
     // Re-seat on the terrain once the elevation grid arrives.
     reseat() {
       signs?.reseat();

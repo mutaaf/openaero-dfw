@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { layoutRunwayLights, LIGHT, tdzLastBarFt } from '../../src/runwayLights.js';
-import { RUNWAYS_GEOM, runwayEndById, runwayEnd, courseVector } from '../../src/airports.js';
+import { RUNWAYS_GEOM, RUNWAY_ENDS, runwayEndById, runwayEnd, courseVector } from '../../src/airports.js';
 
 const FT = 0.3048;
 const lights = layoutRunwayLights(RUNWAYS_GEOM, runwayEndById);
@@ -40,7 +40,8 @@ describe('runway lights (ticket 0011)', () => {
   });
 
   it('gives the short GA fields a MALSR, not an ALSF', () => {
-    const e = runwayEnd('KFTW', '35');
+    // KFTW 16 (MALSR in its FAA record, 0247: 35, used here before, has no approach lights).
+    const e = runwayEnd('KFTW', '16');
     const far = lights.filter((L) => L.kind === LIGHT.approach).map((L) => onApproach(e, L))
       .filter((p) => Math.abs(p.cross) < 10 && p.before > 0 && p.before < 1000);
     expect(Math.max(...far.map((p) => p.before))).toBeCloseTo(1400 * FT, 0);
@@ -191,4 +192,65 @@ describe('centreline colour code and touchdown zone lights (ticket 0234)', () =>
     const s = dx * c.x + dz * c.z, cross = dx * c.z - dz * c.x;
     return Math.abs(cross) < 5 && s > 0 && s < r.lengthM;
   }
+});
+
+// Ticket 0247: each end's approach lighting is the FAA 5010 record's (airports.js `als`, AirNav, effective
+// 2026-11-26), not a guess by runway size: ALSF-2 2,400 ft with flashers from 1,100 ft out, MALSR 1,400 ft
+// of bars and its RAIL flashers 1,600-2,400 ft, MALS the bars alone, REIL a pair of synchronized flashers
+// beside the threshold (AIM 2-1-3), none nothing before the threshold bar.
+describe('approach lighting per real runway end (ticket 0247)', () => {
+  const RECORD = {
+    KDFW_18L: 'MALSR', KDFW_36R: 'MALSR', KDFW_17C: 'ALSF2', KDFW_35C: 'ALSF2', KDFW_17R: 'MALSR', KDFW_35L: 'MALSR',
+    KDFW_18R: 'ALSF2', KDFW_36L: 'ALSF2', KDFW_13R: 'MALSR', KDFW_31L: 'REIL', KDFW_13L: 'REIL', KDFW_31R: 'MALSR',
+    KDFW_17L: 'ALSF2', KDFW_35R: 'ALSF2',
+    KDAL_13R: 'none', KDAL_31L: 'MALSR', KDAL_13L: 'MALSR', KDAL_31R: 'MALSR',
+    KAFW_16R: 'REIL', KAFW_34L: 'REIL', KAFW_16L: 'ALSF2', KAFW_34R: 'MALSR',
+    KADS_16: 'MALSR', KADS_34: 'REIL',
+    KFTW_16: 'MALSR', KFTW_34: 'MALS', KFTW_17: 'none', KFTW_35: 'none',
+    KGKY_16: 'REIL', KGKY_34: 'MALSR',
+  };
+  // [steady approach lights, flashers] per type: bars of five every 100 ft plus the 1,000 ft crossbar's 20.
+  const COUNT = { ALSF2: [24 * 5 + 20, 14], MALSR: [14 * 5 + 20, 9], MALS: [14 * 5 + 20, 0], REIL: [0, 2], none: [0, 0] };
+  const ofEnd = (id) => lights.filter((L) => L.end === id);
+
+  it('every runway end carries the type its FAA record gives', () => {
+    expect(RUNWAY_ENDS.length).toBe(30);
+    for (const e of RUNWAY_ENDS) expect(e.als, e.id).toBe(RECORD[e.id]);
+  });
+
+  it('each end gets exactly its type\'s lights, and they reach as far as the type does', () => {
+    for (const e of RUNWAY_ENDS) {
+      const ls = ofEnd(e.id);
+      const [bars, flash] = COUNT[e.als];
+      expect(ls.filter((L) => L.kind === LIGHT.approach).length, e.id).toBe(bars);
+      expect(ls.filter((L) => L.kind === LIGHT.flasher).length, e.id).toBe(flash);
+      const far = Math.max(0, ...ls.map((L) => onApproach(e, L).before));
+      const reach = { ALSF2: 2400, MALSR: 2400, MALS: 1400, REIL: 0, none: 0 }[e.als] * FT;
+      expect(far, e.id).toBeCloseTo(reach, 0);
+    }
+  });
+
+  it('a REIL is two flashers abeam the threshold, ~40 ft outside the edges, firing together, facing the approach', () => {
+    for (const e of RUNWAY_ENDS.filter((x) => x.als === 'REIL')) {
+      const c = courseVector(e.hdgT);
+      const f = ofEnd(e.id).map((L) => ({ L, ...onApproach(e, L) }));
+      expect(f.length, e.id).toBe(2);
+      expect(f.map((p) => Math.sign(p.cross)).sort()).toEqual([-1, 1]);
+      for (const p of f) {
+        expect(Math.abs(p.before), e.id).toBeLessThan(0.5);
+        expect(Math.abs(p.cross) - e.widthM / 2, e.id).toBeCloseTo(40 * FT, 0);
+        expect(p.L.phase).toBe(f[0].L.phase);
+        expect(p.L.dirX * c.x + p.L.dirZ * c.z).toBeLessThan(-0.99);
+      }
+    }
+  });
+
+  it('an end with none has nothing lit out on its approach beyond the pavement', () => {
+    // 13R's threshold is displaced 490 ft: the edge lights down that pavement are the runway's, not an approach system.
+    const e = runwayEnd('KDAL', '13R');
+    expect(ofEnd(e.id)).toEqual([]);
+    const out = lights.filter((L) => L.airport === 'KDAL').map((L) => onApproach(e, L))
+      .filter((p) => p.before > e.displacedM + 5 && Math.abs(p.cross) < 30);
+    expect(out).toEqual([]);
+  });
 });

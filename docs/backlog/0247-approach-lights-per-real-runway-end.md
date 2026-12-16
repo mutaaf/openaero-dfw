@@ -1,7 +1,7 @@
 ---
 id: 0247
 title: Each runway end gets the approach lighting it really has (ALSF-2, MALSR, REIL or none), not ALSF-2/MALSR by size
-status: ready
+status: shipped
 priority: P2
 size: M
 lens: authenticity
