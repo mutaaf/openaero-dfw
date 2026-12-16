@@ -96,13 +96,19 @@ export function parseMetar(m) {
 // BKN 5–7, OVC 8).
 const COVERAGE = { FEW: 0.2, SCT: 0.45, BKN: 0.75, OVC: 1, OVX: 1 };
 
-// Every reported layer up to FL200, lowest first, at most three: what the sky dome draws.
+// Every reported layer up to FL200, lowest first, at most three: what the sky dome draws, and the
+// ceiling layers that fog the camera (layerFog.js, 0252). Past three, the highest FEW/SCT goes first, so a
+// broken or overcast layer is never cut (FEW005 SCT010 SCT015 BKN025 keeps its BKN025 ceiling).
 export function cloudLayers(clouds) {
-  return (clouds || [])
+  const l = (clouds || [])
     .filter((c) => COVERAGE[c.cover] && typeof c.base === 'number' && c.base <= 20000)
-    .sort((a, b) => a.base - b.base)
-    .slice(0, 3)
-    .map((c) => ({ cover: c.cover, baseFt: c.base, coverage: COVERAGE[c.cover] }));
+    .sort((a, b) => a.base - b.base);
+  while (l.length > 3) {
+    let i = l.length - 1;
+    while (i >= 0 && COVERAGE[l[i].cover] >= 0.75) i--;
+    l.splice(i >= 0 ? i : l.length - 1, 1);
+  }
+  return l.map((c) => ({ cover: c.cover, baseFt: c.base, coverage: COVERAGE[c.cover] }));
 }
 
 // Today's crosswind challenge (ticket 0018): of every runway end whose field has a live

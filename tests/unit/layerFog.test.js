@@ -45,6 +45,22 @@ describe('layerFog (0252)', () => {
     expect(layerFog(2000, layers(['SCT', 400], ['BKN', 1500]), CLEAR)).toBeCloseTo(IN_CLOUD_FOG, 12);
   });
 
+  it('every BKN/OVC layer fogs, not only the lowest: BKN005 OVC012 at 1,700 ft is in the overcast', () => {
+    const l = layers(['BKN', 500], ['OVC', 1200]);
+    expect(layerFog(1700, l, CLEAR)).toBeCloseTo(IN_CLOUD_FOG, 12);
+    expect(layerFog(1000, l, CLEAR)).toBeCloseTo(IN_CLOUD_FOG, 12);
+    expect(layerFog(2200, l, CLEAR)).toBe(CLEAR);
+  });
+
+  it('a fourth layer never cuts the ceiling: FEW005 SCT010 SCT015 BKN025 keeps BKN025 and fogs in it', () => {
+    const l = layers(['FEW', 500], ['SCT', 1000], ['SCT', 1500], ['BKN', 2500]);
+    expect(l.map((x) => x.cover + x.baseFt)).toEqual(['FEW500', 'SCT1000', 'BKN2500']);
+    expect(ceilingBaseFt(l)).toBe(2500);
+    expect(layerFog(3000, l, CLEAR)).toBeCloseTo(IN_CLOUD_FOG, 12);
+    // Four ceiling layers: the lowest three stay.
+    expect(layers(['BKN', 500], ['BKN', 1000], ['OVC', 1500], ['OVC', 2500]).map((x) => x.baseFt)).toEqual([500, 1000, 1500]);
+  });
+
   it('never thins a report that is already thicker than the cloud', () => {
     const thick = 1.517 / 100;
     expect(layerFog(1200, layers(['OVC', 800]), thick)).toBe(thick);

@@ -3026,6 +3026,8 @@ function loadScenario(key, final = null) {
   // Airline practice on a final: autobrake 2 armed, reversers stowed (systems.js). The
   // gear and flaps start where the spawn put the levers.
   sim.autobrake = mission.kind === 'final' && systemsOf(sim.spec).autobrake ? 2 : 0;
+  // 0252: approaches and takeoffs fly into the METAR's cloud; the visual drills and tours are VFR lessons, flown clear of it.
+  sim.cloudFog = mission.kind === 'final' || mission.kind === 'takeoff';
   sim.gearWarned = false;
   sim.overspeed = false;
   sim.stallOnT = sim.alertOnT = -1; // no banner held over from the last flight (0246)
@@ -3882,8 +3884,17 @@ function renderLoop(time) {
 // The sky follows the camera; runway lights and PAPIs brighten as the light goes.
 function updateSkyAndLights(t) {
   skyDome?.update(camera, { time: t, pixelRatio: renderer.getPixelRatio(), wind: sim.windVec, altitudeM: camera.position.y + REF_ELEV_M });
-  // In the METAR's BKN/OVC layer (0252): above the field flown to, else the ground below. The low-IFR mission sets its own (sim.dh).
-  if (layerFog && !sim.dh) scene.fog.density = layerFog((camera.position.y - (sim.activeEnd ? sim.activeEnd.thrY : sim.groundY)) * M_TO_FT, sim.wx.cloudLayers, clearFog);
+  // In the METAR's BKN/OVC layers (0252), from the same level the sky dome draws them at (refreshWeather's setClouds: the flown
+  // field's threshold, else DFW's datum). A report lent by DFW to another field is read as that field's: ~±120 ft, approximate,
+  // as the drawn deck is. The low-IFR mission sets its own (sim.dh). Only the flown field's own live report (like the rain, 0196),
+  // only on approaches and takeoffs (sim.cloudFog). Deep in the cloud the unfogged dome is hidden: the background is the fog's colour,
+  // not a bright false horizon overhead (> 0.006: past halfway to the ~120 m cloud from any visibility's fog, ≤ 0.0038).
+  if (layerFog && sim.dh) skyDome.group.visible = true;
+  else if (layerFog) {
+    const d = scene.fog.density = sim.cloudFog && sim.wx.live && sim.wx.icao === (sim.activeEnd?.airport ?? 'KDFW')
+      ? layerFog((camera.position.y - (sim.activeEnd?.thrY ?? 0)) * M_TO_FT, sim.wx.cloudLayers, clearFog) : clearFog;
+    skyDome.group.visible = d < 0.006;
+  }
   const night = nightUniforms.uNight.value;
   runwayLights?.update(t, renderer.getPixelRatio(), night, camera.position, sim.wx.visibilitySm, sim.wx.ceilingFt, sim.simTime);
   if (papiLamps) papiLamps.material.size = 5 + 4 * night;
@@ -3994,7 +4005,7 @@ window.openaeroDebug = () => {
     sun: { mode: TIME_MODES[sim.timeOfDayMode], elevationDeg: sun.elevationDeg },
     fltCat: sim.wx.fltCat, dh: sim.dh && { ...sim.dh },
     cloudBaseFt: sim.wx.cloudLayers?.find((l) => l.coverage >= 0.75)?.baseFt ?? null,
-    fogDensity: scene.fog.density, clearFog, // 0252: the camera in the METAR's cloud
+    fogDensity: scene.fog.density, clearFog, skyHidden: !!skyDome && !skyDome.group.visible, // 0252: the camera in the METAR's cloud
     sky: { ...skyDome?.state, cityLights: nightUniforms.uNight.value, runwayLights: runwayLights?.count ?? 0 },
     lastLanding: sim.lastLanding,
     stabilizedGate: sim.gate,

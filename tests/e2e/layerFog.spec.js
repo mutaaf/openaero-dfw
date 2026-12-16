@@ -15,11 +15,11 @@ const snap = (page) => page.evaluate(() => window.openaeroDebug());
 const pause = (page, on) => page.evaluate((on) => { if (window.openaeroDebug().paused !== on) document.getElementById('btnPause').click(); }, on);
 const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
 
-async function fly(page, metar) {
+async function fly(page, metar, mission = 'kdfw_35c_final') {
   await stubTiles(page);
   await page.unroute('**/openaero/api/metar*');
   await stubMetar(page, [metar]);
-  await page.goto(`${BASE}?debug&mission=kdfw_35c_final`);
+  await page.goto(`${BASE}?debug&mission=${mission}`);
   await page.locator('#onboardingModal').waitFor({ state: 'visible' });
   await expect.poll(async () => (await snap(page)).wxLive, { timeout: 10_000 }).toBe(true);
   await page.locator('#btnStartFlight').click();
@@ -47,6 +47,7 @@ for (const vp of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
     const s = await snap(page);
     expect(s).toMatchObject({ wxLive: true, cloudBaseFt: 800, mission: 'kdfw_35c_final' });
     expect(s.clearFog).toBeCloseTo(clear, 9);
+    expect(s.skyHidden).toBe(true); // no bright unfogged dome overhead in the cloud
     await pause(page, true);
     await frames(page);
     await page.screenshot({ path: test.info().outputPath(`in-cloud-${vp.width}.png`) });
@@ -54,6 +55,7 @@ for (const vp of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
     const under = await finalAt(page, 0.9);
     expect((under.pos.y - under.groundY) * 3.28084).toBeLessThan(700);
     expect(under.fogDensity).toBeCloseTo(clear, 9);
+    expect(under.skyHidden).toBe(false);
     await page.screenshot({ path: test.info().outputPath(`break-out-${vp.width}.png`) });
     expect(errors).toEqual([]);
   });
@@ -69,4 +71,16 @@ test('FEW250: the visibility\'s fog the whole way down', async ({ page }) => {
   expect(spawn.fogDensity).toBe(spawn.clearFog);
   const under = await finalAt(page, 0.9);
   expect(under.fogDensity).toBe(under.clearFog);
+});
+
+// A VFR lesson is flown clear of the cloud: steep turns at 3,000 ft under a 2,500 ft broken layer stay in the clear.
+test('steep turns under BKN025: the drill is never flown blind', async ({ page }) => {
+  test.setTimeout(90_000);
+  await fly(page, { ...OVC008, rawOb: 'METAR KDFW 161953Z 35006KT 4SM BR BKN025 14/12 A3002', clouds: [{ cover: 'BKN', base: 2500 }] }, 'steep_turns');
+  await pause(page, true);
+  await frames(page);
+  const s = await snap(page);
+  expect(s.cloudBaseFt).toBe(2500);
+  expect(s.fogDensity).toBe(s.clearFog);
+  expect(s.skyHidden).toBe(false);
 });
