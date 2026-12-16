@@ -1,7 +1,7 @@
 ---
 id: 0247
 title: Each runway end gets the approach lighting it really has (ALSF-2, MALSR, REIL or none), not ALSF-2/MALSR by size
-status: proposed
+status: ready
 priority: P2
 size: M
 lens: authenticity
@@ -34,9 +34,16 @@ REIL two strobes at the threshold; none = threshold bars only).
 ## Test plan
 tests/unit/airports + runwayLights cards; e2e night final to KADS 15 vs KDFW 17C.
 
-## Blocked until
-A Builder or Scout reads the per-end lighting from the FAA record or AirNav in full (this run's
-search snippets conflicted; do not promote on snippets). Promote with the document and date in hand.
+## Source cleared (2026-12-16, Scout)
+`https://www.airnav.com/airport/<ICAO>` is fetchable from the sandbox (`curl -A "Mozilla/5.0"`) for
+KDFW, KDAL, KAFW, KADS, KGKY and KFTW and says "effective 26 November 2026" (the FAA 5010 record).
+Each runway's two ends sit in a side-by-side table ("RUNWAY 17C | RUNWAY 35C") with an `Approach
+lights:` row (e.g. `ALSF2: standard 2,400 foot ...`, `MALSR: 1,400 foot ...`) and a `Runway end
+identifier lights:` row; an end with no approach lights has no such row. A flat text dump
+interleaves the two columns, so read each column against its heading (parse the HTML table cells, or
+read by eye) and check one end per airport by hand. Seen at a first read: KDFW has both ALSF2 and MALSR
+ends (not ALSF-2 on all big ends), KAFW and KFTW each have an end with no approach lights, KADS 34 and
+KGKY 34 have MALSR with REIL. The Builder writes the table into the comment with the effective date.
 
 ## Out of scope
 Taxiway lighting; PAPI/VASI types (0131 owns the PAPI).
