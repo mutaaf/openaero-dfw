@@ -27,7 +27,7 @@ describe('flash rates stay at or under 3 Hz (0246)', () => {
   it('the airport beacon (0251) flashes 27 times a minute (0.45 Hz; AIM 2-1-9: 24-30), and holds 0.7 under reduced motion', () => {
     expect(BEACON_FPM / 60).toBeLessThanOrEqual(WCAG_MAX_HZ);
     const src = read('src/runwayLights.js');
-    expect(src).toContain('float k = uTime * ${(BEACON_FPM / 60).toFixed(4)};');
+    expect(src).toContain('float k = uBeaconT * ${(BEACON_FPM / 60).toFixed(4)};');
     // uFlash 0: the level is a constant 0.7 (the colour still alternates white/green, every 2.2 s).
     expect(src.match(/float a = mix\(0\.7, pulse, uFlash\);/g)).toHaveLength(2);
   });

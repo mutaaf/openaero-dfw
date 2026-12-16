@@ -362,7 +362,7 @@ describe('the airport beacon (ticket 0251)', () => {
       }
     }
     const src = readFileSync(new URL('../../src/runwayLights.js', import.meta.url), 'utf8');
-    expect(src).toContain('float k = uTime * ${(BEACON_FPM / 60).toFixed(4)};');
+    expect(src).toContain('float k = uBeaconT * ${(BEACON_FPM / 60).toFixed(4)};');
     expect(src).toContain('smoothstep(0.0, ${BEACON_WIN.toFixed(2)}, min(f, 1.0 - f))');
     expect(src).toContain('if (mod(floor(k + 0.5), 2.0) > 0.5) col =');
   });

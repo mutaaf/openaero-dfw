@@ -297,11 +297,16 @@ test('a night final from 10 NM to KDFW has the field\'s one beacon laid out with
   const n = await page.evaluate(() => ['KDFW', 'KDAL', 'KAFW', 'KADS', 'KGKY', 'KFTW', 'KXXX'].map((id) => window.openaeroRunwayLights.beaconAt(id)));
   expect(n).toEqual([1, 1, 1, 1, 1, 1, 0]);
   await expect.poll(() => page.evaluate(() => window.openaeroRunwayLights.points.visible)).toBe(true);
-  // From 10 NM it shows as a coloured point: at its projected pixel, a white flash and a green one within ~6 s
-  // (a flash every 2.2 s; dark between them).
+  // From 10 NM it shows as a coloured point: at its projected pixel, white at one flash's peak and green at the next.
+  // The beacon's clock is pinned (a slow runner's screenshots, ~2 s apart, could alias the 2.2 s flash and miss it).
+  await page.evaluate(() => {
+    const api = window.openaeroRunwayLights, update = api.update;
+    api.update = (t, px, night, eye, vis, ceil) => update(t, px, night, eye, vis, ceil, window.__beaconT);
+  });
   const style = await page.addStyleTag({ content: 'body * { visibility: hidden !important; } #simCanvas { visibility: visible !important; }' });
-  const seen = new Set();
-  for (let i = 0; i < 24 && seen.size < 2; i++) {
+  const beaconPixel = async (t) => {
+    await page.evaluate((t) => { window.__beaconT = t; }, t);
+    await page.waitForTimeout(200);
     const uv = await page.evaluate(() => new Promise((res) => {
       const pts = window.openaeroRunwayLights.points.children.find((c) => c.name === 'runwayLights:KDFW');
       pts.onBeforeRender = (r, sc, cam) => {
@@ -313,7 +318,7 @@ test('a night final from 10 NM to KDFW has the field\'s one beacon laid out with
       };
     }));
     const png = await page.locator('#simCanvas').screenshot();
-    const c = await page.evaluate(async ([b64, u, v]) => {
+    return page.evaluate(async ([b64, u, v]) => {
       const img = new Image();
       img.src = `data:image/png;base64,${b64}`;
       await img.decode();
@@ -326,12 +331,12 @@ test('a night final from 10 NM to KDFW has the field\'s one beacon laid out with
       for (let q = 0; q < d.length; q += 4) if (d[q] + d[q + 1] + d[q + 2] > best[0] + best[1] + best[2]) best = [d[q], d[q + 1], d[q + 2]];
       return best;
     }, [png.toString('base64'), ...uv]);
-    if (c[1] > 150 && c[1] > c[0] + 60) seen.add('green');
-    else if (Math.min(...c) > 200) seen.add('white');
-    await page.waitForTimeout(250);
-  }
+  };
+  const white = await beaconPixel(0), green = await beaconPixel(60 / 27);
   await style.evaluate((el) => el.remove());
-  expect([...seen].sort()).toEqual(['green', 'white']);
+  expect(Math.min(...white), `white ${white}`).toBeGreaterThan(200);
+  expect(green[1], `green ${green}`).toBeGreaterThan(150);
+  expect(green[1] - green[0], `green ${green}`).toBeGreaterThan(60);
   await pickTime(page, 'Day');
   await expect.poll(() => page.evaluate(() => window.openaeroRunwayLights.points.visible), { timeout: 15_000 }).toBe(false);
   expect(errors).toEqual([]);

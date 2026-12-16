@@ -111,7 +111,7 @@ export const BEACON_MAST_M = 15; // about 50 ft: a tower over the hangars (appro
 export const BEACON_WIN = 0.12; // the pulse's half-width, a share of one flash interval: over half bright for 0.27 s
 export const BEACON_GREEN = [0.2, 1, 0.35]; // the threshold lights' green
 const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-// Pure: the beacon seen at page clock t (s, the rAF time update() gets, as the flashers use): level 0-1 (1 at a flash) and whether this flash is the green one.
+// Pure: the beacon seen at sim clock t (s, sim.simTime: frozen while paused, so a paused frame holds still): level 0-1 (1 at a flash) and whether this flash is the green one.
 // The shader computes the same (VERT); under reduced motion the level holds at 0.7 and the colour still alternates.
 export const beaconOn = (night, visibilitySm = 10, ceilingFt = null) => night > 0.02 || visibilitySm < 3 || (ceilingFt != null && ceilingFt < 1000);
 export function beaconLight(t) {
@@ -271,7 +271,7 @@ attribute vec3 aCol;
 attribute vec2 aDir;
 attribute float aKind;
 attribute float aPhase;
-uniform float uPx, uNight, uTime, uFlash, uRwy, uBeacon;
+uniform float uPx, uNight, uTime, uFlash, uRwy, uBeacon, uBeaconT;
 uniform float fogDensity;
 varying vec3 vCol;
 varying float vA;
@@ -301,7 +301,7 @@ void main() {
   float w = 1.0;
   if (aKind > 7.5) {
     // The airport beacon (0251, beaconLight): a flash every ${(60 / BEACON_FPM).toFixed(2)} s, white and green in turn.
-    float k = uTime * ${(BEACON_FPM / 60).toFixed(4)};
+    float k = uBeaconT * ${(BEACON_FPM / 60).toFixed(4)};
     float f = fract(k);
     float pulse = 1.0 - smoothstep(0.0, ${BEACON_WIN.toFixed(2)}, min(f, 1.0 - f));
     float a = mix(0.7, pulse, uFlash);
@@ -352,7 +352,7 @@ export const LIGHTS_RANGE_M = 35000;
 export function createRunwayLights({ runways, endById, heightAt, reducedMotion = false }) {
   const all = layoutRunwayLights(runways, endById);
   const uniforms = {
-    uPx: { value: 1 }, uNight: { value: 0 }, uTime: { value: 0 }, uFlash: { value: reducedMotion ? 0 : 1 }, uRwy: { value: 0 }, uBeacon: { value: 0 },
+    uPx: { value: 1 }, uNight: { value: 0 }, uTime: { value: 0 }, uFlash: { value: reducedMotion ? 0 : 1 }, uRwy: { value: 0 }, uBeacon: { value: 0 }, uBeaconT: { value: 0 },
     fogDensity: { value: 0 }, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 2000 }, // three fills these (fog: true)
   };
   const material = new THREE.ShaderMaterial({
@@ -414,12 +414,14 @@ export function createRunwayLights({ runways, endById, heightAt, reducedMotion =
         g.computeBoundingSphere();
       }
     },
-    update(time, pixelRatio, night, eye, visibilitySm = 10, ceilingFt = null) {
+    update(time, pixelRatio, night, eye, visibilitySm = 10, ceilingFt = null, simTime = time) {
       // On from dusk, and by day in low visibility (under 5 SM), as at the real fields; the beacon by its own rule (0251).
       const rwy = night > 0.02 || visibilitySm < 5, bcn = beaconOn(night, visibilitySm, ceilingFt);
       uniforms.uRwy.value = +rwy; uniforms.uBeacon.value = +bcn;
       group.visible = rwy || bcn;
-      uniforms.uTime.value = time % 40; // whole cycles of the flashers (0.5 s) and the beacon's white-green pair (40/9 s): float32 stays exact for days
+      // Wrapped at whole cycles of the flashers (0.5 s) and the beacon's white-green pair (40/9 s): float32 stays exact for days.
+      uniforms.uTime.value = time % 40;
+      uniforms.uBeaconT.value = simTime % 40;
       uniforms.uPx.value = pixelRatio;
       uniforms.uNight.value = night;
       if (eye) {
