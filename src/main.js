@@ -3881,7 +3881,7 @@ function renderLoop(time) {
 function updateSkyAndLights(t) {
   skyDome?.update(camera, { time: t, pixelRatio: renderer.getPixelRatio(), wind: sim.windVec, altitudeM: camera.position.y + REF_ELEV_M });
   const night = nightUniforms.uNight.value;
-  runwayLights?.update(t, renderer.getPixelRatio(), night, camera.position, sim.wx.visibilitySm);
+  runwayLights?.update(t, renderer.getPixelRatio(), night, camera.position, sim.wx.visibilitySm, sim.wx.ceilingFt, sim.simTime);
   if (papiLamps) papiLamps.material.size = 5 + 4 * night;
   landingLight?.update(night);
   // On the sim's clock (frozen when paused), the flown field in the wind the aircraft feels.

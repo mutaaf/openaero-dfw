@@ -46,6 +46,7 @@ pair of opposing luminance changes, so a blink at f Hz is f flashes a second.
 | Source | Rate | Screen share | Reduced motion | Held by |
 |---|---|---|---|---|
 | Approach-light sequenced flashers (runwayLights.js) | 2 Hz per lamp (`FLASHER_HZ`; FAA: twice a second) | a few px points per lamp, a thin line at 4 NM | steady at 0.7 (`uFlash` 0, `api.flash`) | flashRates.test.js, flashers(.mobile).spec.js |
+| Airport beacon (runwayLights.js, 0251) | 27 flashes a minute, 0.45 Hz, white and green in turn (`BEACON_FPM`; AIM 2-1-9: 24-30) | one point per field | steady at 0.7, colour still alternates every 2.2 s (`uFlash` 0) | flashRates.test.js, runwayLights.test.js |
 | Overspeed IAS box amber (main.js drawTape) | 2 Hz (`OVERSPEED_FLASH_MS` 250 on / 250 off) | one 44x22 px box (1.25x with Large text) | steady amber | flashRates.test.js |
 | Star twinkle (skyDome.js) | 1.0-2.7 Hz sinusoid, ±35% (`TWINKLE_RAD_S`) | single points | off (`uTwinkle` 0) | flashRates.test.js |
 | Thunderstorm lightning (precip.js) | one 0.7 s rise-and-decay every 8-25 s | full-screen haze, 45% to white at peak | none (no flashes) | flashRates.test.js, precip.test.js |

@@ -51,6 +51,7 @@ async function pickTime(page, label) {
 test.beforeEach(async ({ page }) => { await stubTiles(page); });
 
 test('at night the ground stays visible, and the sky has stars, the Moon and lit runways', async ({ page }) => {
+  test.setTimeout(120_000); // two time picks at full resolution: 40-57 s on CI against the 60 s default, a timeout on #402's run 3 (main too, 3 at once here)
   const errors = collectErrors(page);
   await enterCockpit(page);
   await pickTime(page, 'Day');
@@ -266,7 +267,11 @@ test('the landing light lights the ground ahead at 100 ft on a night final, and 
 
 // Ticket 0247: each end lights its approach as its FAA record has it. Love Field 13R has no approach
 // lights (its reciprocal, 31L, has a MALSR), so a 4 NM night final to it shows none out ahead.
-test('a night final to an end with no approach lights (KDAL 13R) has none laid out; 35C keeps its ALSF-2 (0247)', async ({ page }) => {
+// Ticket 0251 rides in the same flight (one boot, one Night pick: the suite sits at CI's 30 min limit): each lighted
+// field has its white-and-green beacon (AIM 2-1-9; the 5010 record lists one at all six), one per airport, in the
+// runway lights' chunk; flashing at night, not drawn by day in VFR.
+test('a night final to an end with no approach lights (KDAL 13R) has none laid out; 35C keeps its ALSF-2 (0247); each field has one beacon, white then green from 10 NM, none by day (0251)', async ({ page }) => {
+  test.setTimeout(120_000); // two pinned-clock samples and a Day pick: ~55 s with 3 workers on a 4-core box
   const errors = collectErrors(page);
   await page.goto(`${BASE}?debug`);
   await page.locator('#onboardingModal').waitFor({ state: 'visible' });
@@ -279,5 +284,62 @@ test('a night final to an end with no approach lights (KDAL 13R) has none laid o
   const n = await page.evaluate(() => ['KDAL_13R', 'KDAL_31L', 'KADS_34', 'KDFW_35C', 'KDFW_17R'].map((id) => window.openaeroRunwayLights.approachAt(id)));
   // none · MALSR (90 bars + 9 flashers) · REIL (2) · ALSF-2 (140 + 14) · MALSR
   expect(n).toEqual([0, 99, 2, 154, 99]);
+
+  // 0251: a 10 NM night final to KDFW 35C.
+  await page.evaluate(() => window.openaeroDebugFinal('KDFW', '35C', 10));
+  expect((await snap(page)).activeRunway).toBe('KDFW_35C');
+  const nb = await page.evaluate(() => ['KDFW', 'KDAL', 'KAFW', 'KADS', 'KGKY', 'KFTW', 'KXXX'].map((id) => window.openaeroRunwayLights.beaconAt(id)));
+  expect(nb).toEqual([1, 1, 1, 1, 1, 1, 0]);
+  await expect.poll(() => page.evaluate(() => window.openaeroRunwayLights.points.visible)).toBe(true);
+  // From 10 NM it shows as a coloured point: at its projected pixel, white at one flash's peak and green at the next.
+  // The beacon's clock is pinned (a slow runner's screenshots, ~2 s apart, could alias the 2.2 s flash and miss it).
+  await page.evaluate(() => {
+    const api = window.openaeroRunwayLights, update = api.update;
+    api.update = (t, px, night, eye, vis, ceil) => update(t, px, night, eye, vis, ceil, window.__beaconT);
+  });
+  // Paused, the view holds still between the projection and the screenshot: on a loaded runner the camera was
+  // still settling after the teleport and the first sample read the dark ground beside the beacon (CI x3).
+  await page.evaluate(() => document.getElementById('btnPause').click());
+  await expect.poll(async () => (await snap(page)).paused).toBe(true);
+  const style = await page.addStyleTag({ content: 'body * { visibility: hidden !important; } #simCanvas { visibility: visible !important; }' });
+  const beaconPixel = async (t) => {
+    await page.evaluate((t) => { window.__beaconT = t; }, t);
+    // Wait for the second frame drawn with the pinned clock, not a fixed delay: on a loaded runner the first
+    // screenshot after a 200 ms wait still showed a frame from before the pin (dark at the white peak, CI x3).
+    const uv = await page.evaluate((t) => new Promise((res) => {
+      const pts = window.openaeroRunwayLights.points.children.find((c) => c.name === 'runwayLights:KDFW');
+      let seen = 0;
+      pts.onBeforeRender = (r, sc, cam) => {
+        if (Math.abs(pts.material.uniforms.uBeaconT.value - t % 40) > 1e-6 || ++seen < 2) return;
+        pts.onBeforeRender = () => {};
+        const k = pts.geometry.attributes.aKind.array, p = pts.geometry.attributes.position.array;
+        const j = k.indexOf(8);
+        const v = new cam.position.constructor(p[j * 3], p[j * 3 + 1], p[j * 3 + 2]).project(cam);
+        res([(v.x + 1) / 2, (1 - v.y) / 2]);
+      };
+    }), t);
+    const png = await page.locator('#simCanvas').screenshot();
+    return page.evaluate(async ([b64, u, v]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const cv = document.createElement('canvas');
+      cv.width = img.width; cv.height = img.height;
+      const ctx = cv.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const d = ctx.getImageData(Math.round(u * img.width) - 5, Math.round(v * img.height) - 5, 11, 11).data;
+      let best = [0, 0, 0];
+      for (let q = 0; q < d.length; q += 4) if (d[q] + d[q + 1] + d[q + 2] > best[0] + best[1] + best[2]) best = [d[q], d[q + 1], d[q + 2]];
+      return best;
+    }, [png.toString('base64'), ...uv]);
+  };
+  const white = await beaconPixel(0), green = await beaconPixel(60 / 27);
+  await style.evaluate((el) => el.remove());
+  console.log('[0251 beacon px]', JSON.stringify({ white, green }));
+  expect(Math.min(...white), `white ${white}`).toBeGreaterThan(200);
+  expect(green[1], `green ${green}`).toBeGreaterThan(150);
+  expect(green[1] - green[0], `green ${green}`).toBeGreaterThan(60);
+  await pickTime(page, 'Day');
+  await expect.poll(() => page.evaluate(() => window.openaeroRunwayLights.points.visible), { timeout: 15_000 }).toBe(false);
   expect(errors).toEqual([]);
 });

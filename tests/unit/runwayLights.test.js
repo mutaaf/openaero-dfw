@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { layoutRunwayLights, LIGHT, tdzLastBarFt, REIL_PHASE } from '../../src/runwayLights.js';
+import { layoutRunwayLights, LIGHT, tdzLastBarFt, REIL_PHASE, BEACON_FPM, BEACON_CLEAR_M, beaconLight, beaconSpot, beaconOn, gapToRunway } from '../../src/runwayLights.js';
 import { RUNWAYS_GEOM, RUNWAY_ENDS, runwayEndById, runwayEnd, courseVector } from '../../src/airports.js';
 
 const FT = 0.3048;
@@ -274,5 +274,96 @@ describe('the flashers are caught by a 30 fps frame (0247)', () => {
     const src = readFileSync(new URL('../../src/runwayLights.js', import.meta.url), 'utf8');
     expect(src).toContain('d = min(d, 1.0 - d);');
     expect(src).toContain('smoothstep(0.0, aPhase < 0.0 ? 0.12 : 0.05, d)');
+  });
+});
+
+// Ticket 0251: AIM 2-1-9, a lighted land airport's beacon flashes white and green alternately, 24 to 30 flashes a
+// minute; the FAA 5010 record lists one (white-green, sunset to sunrise) at each of the six fields.
+describe('the airport beacon (ticket 0251)', () => {
+  const beacons = lights.filter((L) => L.kind === LIGHT.beacon);
+  const airports = [...new Set(RUNWAYS_GEOM.map((r) => r.airport))].sort();
+
+  it('every airport has exactly one beacon, omnidirectional, in its runways\' box and clear of every runway', () => {
+    expect(airports).toEqual(['KADS', 'KAFW', 'KDAL', 'KDFW', 'KFTW', 'KGKY']);
+    expect(beacons.map((L) => L.airport).sort()).toEqual(airports);
+    for (const b of beacons) {
+      expect([b.dirX, b.dirZ, b.end]).toEqual([0, 0, '']);
+      const rs = RUNWAYS_GEOM.filter((r) => r.airport === b.airport);
+      const xs = rs.flatMap((r) => [r.ax, r.bx]), zs = rs.flatMap((r) => [r.az, r.bz]);
+      // The box round the runways, padded by 600 m: a single runway's box is only its width.
+      expect(b.x, b.airport).toBeGreaterThan(Math.min(...xs) - 600);
+      expect(b.x, b.airport).toBeLessThan(Math.max(...xs) + 600);
+      expect(b.z, b.airport).toBeGreaterThan(Math.min(...zs) - 600);
+      expect(b.z, b.airport).toBeLessThan(Math.max(...zs) + 600);
+      for (const r of rs) {
+        const d = { x: (r.bx - r.ax) / r.lengthM, z: (r.bz - r.az) / r.lengthM };
+        const along = (b.x - r.ax) * d.x + (b.z - r.az) * d.z;
+        const t = Math.min(r.lengthM, Math.max(0, along));
+        const gap = Math.hypot(b.x - (r.ax + d.x * t), b.z - (r.az + d.z * t));
+        expect(gap, `${b.airport} ${r.ends.join('/')}`).toBeGreaterThan(BEACON_CLEAR_M - 1);
+      }
+    }
+  });
+
+  it('a single runway\'s beacon is BEACON_CLEAR_M abeam its middle; KDFW\'s stays at the runways\' centre', () => {
+    for (const id of ['KADS', 'KGKY']) {
+      const r = RUNWAYS_GEOM.find((x) => x.airport === id);
+      const s = beaconSpot([r]);
+      expect(Math.hypot(s.x - (r.ax + r.bx) / 2, s.z - (r.az + r.bz) / 2), id).toBeCloseTo(BEACON_CLEAR_M, 3);
+    }
+    const dfw = RUNWAYS_GEOM.filter((r) => r.airport === 'KDFW');
+    const cx = dfw.reduce((s, r) => s + (r.ax + r.bx) / 2, 0) / dfw.length;
+    expect(beaconSpot(dfw).x).toBeCloseTo(cx, 6);
+  });
+
+  it('a crossing runway near the centre pushes the beacon clear of it, never back onto another (physics panel)', () => {
+    const rw = (ax, az, bx, bz) => ({ ax, az, bx, bz, lengthM: Math.hypot(bx - ax, bz - az) });
+    // Two N-S parallels 1,200 m apart and an E-W runway through the middle: the centre sits on the crossing runway.
+    const rs = [rw(-600, -1500, -600, 1500), rw(600, -1500, 600, 1500), rw(-1000, 0, 1000, 0)];
+    const s = beaconSpot(rs);
+    for (const r of rs) expect(gapToRunway(r, s.x, s.z)).toBeGreaterThan(BEACON_CLEAR_M - 1);
+  });
+
+  it('on at night; by day only under 3 SM or a ceiling under 1,000 ft (AIM 2-1-9)', () => {
+    expect(beaconOn(1)).toBe(true);
+    expect(beaconOn(0, 10, null)).toBe(false);
+    expect(beaconOn(0, 4, null)).toBe(false); // marginal VFR: the runway lights are on (under 5 SM), the beacon is not
+    expect(beaconOn(0, 2.5, null)).toBe(true);
+    expect(beaconOn(0, 10, 800)).toBe(true);
+    expect(beaconOn(0, 10, 1500)).toBe(false);
+  });
+
+  it('flashes 24-30 times a minute, white and green in turn, as a pure function of the clock', () => {
+    expect(BEACON_FPM).toBeGreaterThanOrEqual(24);
+    expect(BEACON_FPM).toBeLessThanOrEqual(30);
+    // Count the flashes (level rising through 0.5) and their colours over one minute at 1 ms.
+    const seen = [];
+    let prev = beaconLight(-0.001).level;
+    for (let t = 0; t < 60; t += 0.001) {
+      const { level, green } = beaconLight(t);
+      if (prev < 0.5 && level >= 0.5) seen.push(green);
+      prev = level;
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(24);
+    expect(seen.length).toBeLessThanOrEqual(30);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBe(!seen[i - 1]);
+    // Same clock, same light; and dark between flashes.
+    expect(beaconLight(12.345)).toEqual(beaconLight(12.345));
+    expect(beaconLight(60 / BEACON_FPM / 2).level).toBe(0);
+  });
+
+  it('a 30 fps frame always catches each flash; the shader carries the same constants', () => {
+    for (let off = 0; off < 1 / 30; off += 0.001) {
+      for (let n = 1; n < 20; n++) {
+        const at = n * 60 / BEACON_FPM; // the nth flash's peak
+        let peak = 0;
+        for (let t = Math.ceil((at - 0.5 - off) * 30) / 30 + off; t < at + 0.5; t += 1 / 30) peak = Math.max(peak, beaconLight(t).level);
+        expect(peak, `offset ${off}, flash ${n}`).toBeGreaterThan(0.5);
+      }
+    }
+    const src = readFileSync(new URL('../../src/runwayLights.js', import.meta.url), 'utf8');
+    expect(src).toContain('float k = uBeaconT * ${(BEACON_FPM / 60).toFixed(4)};');
+    expect(src).toContain('smoothstep(0.0, ${BEACON_WIN.toFixed(2)}, min(f, 1.0 - f))');
+    expect(src).toContain('if (mod(floor(k + 0.5), 2.0) > 0.5) col =');
   });
 });
