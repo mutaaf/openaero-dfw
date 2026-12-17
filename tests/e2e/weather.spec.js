@@ -55,9 +55,12 @@ test('a local preview with no API stub: no errors or warnings from our code, wea
   expect(await res.json()).toEqual({ metars: [] });
   await expect(page.locator('#wxBadge')).toHaveText('SCENARIO WX');
   await expect(page.locator('#txtMetarString')).toContainText('SCENARIO');
+  expect(await page.locator('body').innerText()).not.toMatch(/\blive\b/i);
+  // The server half only: the client never asks for the key off mutaafaziz.com (photorealAllowed); its read of a
+  // non-JSON reply is tests/unit/jsonBody.test.js.
   const cfg = await page.request.get('/openaero/api/config');
   expect(await cfg.json()).toEqual({});
-  await page.waitForTimeout(1000);
-  // WebGL driver chatter (SwiftShader's GPU stall/readPixels notes) is not ours.
-  expect(noise.filter((t) => !/GL Driver|GPU stall|WebGL|swiftshader/i.test(t))).toEqual([]);
+  await page.waitForTimeout(500); // fetchWeather's tail (metar.js, refreshWeather) runs after the response
+  // SwiftShader's driver chatter (GPU stall on ReadPixels) is not ours; three.js's own WebGL errors still count.
+  expect(noise.filter((t) => !/GL Driver Message|GPU stall|ReadPixels/i.test(t))).toEqual([]);
 });
