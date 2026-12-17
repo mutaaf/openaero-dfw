@@ -42,7 +42,12 @@ function diff(page, a, b) {
     };
     const [x, y] = [await load(a), await load(b)];
     const out = { left: 0, right: 0 };
-    for (let j = 0; j < x.height; j += 4) for (let i = 0; i < x.width; i += 4) {
+    // Not the bottom eighth: the ground a few metres in front of the 12 m chase camera, where the
+    // z18 imagery and the runway decal trade pixels (green vs asphalt) when the camera moves a
+    // hundredth of a millimetre as the idling airplane settles on its struts. Between two frames
+    // of the same stick it read 0-1175 sampled pixels there (2026-12-16); the ailerons sit at
+    // 480-520 of 720 and the prop at ~440, all above it.
+    for (let j = 0; j < x.height * 7 / 8; j += 4) for (let i = 0; i < x.width; i += 4) {
       const k = (j * x.width + i) * 4;
       const d = Math.abs(x.data[k] - y.data[k]) + Math.abs(x.data[k + 1] - y.data[k + 1]) + Math.abs(x.data[k + 2] - y.data[k + 2]);
       if (d > 40) out[i < x.width / 2 ? 'left' : 'right']++;
@@ -67,6 +72,18 @@ test('full left vs full right stick moves the Cessna\'s ailerons in the chase vi
   await expect.poll(async () => (await snap(page)).parts.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(6);
   const names = (await snap(page)).parts.map((p) => p.name).sort();
   expect(names).toEqual(['ctl_aileron_L', 'ctl_aileron_R', 'ctl_elevator', 'ctl_flap_L', 'ctl_flap_R', 'ctl_rudder']);
+  // Let the ground finish refining before the first frame. The terrain streams finer tiles under
+  // the zoomed chase (0249 goes to z18) for ~15 s on a loaded runner; frames taken meanwhile drew
+  // different meshes (pending 143 -> 47 -> 0, finest z14 -> z17 -> z18), and the "still" pair read
+  // 865-1009 sampled pixels of ground edge, as much as the ailerons. Settled = nothing pending and
+  // the same triangle count on two polls in a row.
+  let lastTris = -1;
+  await expect.poll(async () => {
+    const t = (await snap(page)).terrain;
+    const settled = t.pending === 0 && t.triangles === lastTris;
+    lastTris = t.triangles;
+    return settled;
+  }, { timeout: 45_000, intervals: [1000] }).toBe(true);
 
   const left = await frameWith(page, 'KeyA');
   const right = await frameWith(page, 'KeyD');
@@ -87,7 +104,8 @@ test('full left vs full right stick moves the Cessna\'s ailerons in the chase vi
   // 2026-10-31 at 1280x720 with the panels in the shot: moved 245-280, still 4-45, and up to
   // ~160 on CI (an AoA badge flickering "-0.0°"/"0.0°" shifted the top bar's line, and other
   // live text ticks); the 3D scene alone at 48 m: moved 41-270 (41-44 on CI, red), still 0-14;
-  // zoomed to 12 m (2026-11-06): moved 216-236, still 0-7.
+  // zoomed to 12 m (2026-11-06): moved 216-236, still 0-7; with z18 ground under it (0249) and
+  // no settle, moved 1600-2700 and still 12-1009 (red on CI and here, 2026-12-16).
   const sum = (d) => d.left + d.right;
   expect(sum(moved)).toBeGreaterThan(3 * sum(still) + 30);
   expect(Math.min(moved.left, moved.right)).toBeGreaterThan(5); // both wings, not one
