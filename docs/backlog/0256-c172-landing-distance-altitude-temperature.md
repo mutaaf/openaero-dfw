@@ -34,7 +34,7 @@ So 8,000 ft at 40 C is +54% roll and +36% total against sea level at 0 C.
    `shortFieldTakeoff` / `hotTakeoff.test.js` do (`isaDeviationC`), with 61 KIAS at 50 ft as the chart says.
 2. Cards in `tests/flight/c172.test.js` (both models): 4,000 ft at 20 C (675 / 1495) and 8,000 ft at 40 C
    (840 / 1755), roll and total each within +-15% (the sea-level cards' band); plus a ratio card: the
-   8,000 ft / 40 C total is 1.24x the sea-level / 0 C total (Fig. 5-11), +-0.08.
+   8,000 ft / 40 C total is 1.36x the sea-level / 0 C total (Fig. 5-11), +-0.08.
 3. A miss is a tagged `it.fails('KNOWN GAP (0256): ...')` with measured numbers and a follow-up ticket.
 
 ## Acceptance criteria
