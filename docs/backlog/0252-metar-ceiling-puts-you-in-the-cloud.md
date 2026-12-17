@@ -1,12 +1,12 @@
 ---
 id: 0252
 title: A live METAR broken or overcast layer puts you in the cloud (grey-out through the layer), on every mission, not only the scripted low-IFR one
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: authenticity
 created: 2026-12-16
-pr:
+pr: 404
 ---
 
 ## Why
@@ -35,17 +35,17 @@ drawing as before. Kid and Learner are not exempt (it is weather, not a cue). A 
 screen's weather ribbon already shows the ceiling; do not add UI.
 
 ## Acceptance criteria
-- [ ] Pure unit card (`tests/unit/lowIfr.test.js` or a new `layerFog.test.js`): no layer or FEW/SCT
+- [x] Pure unit card (`tests/unit/lowIfr.test.js` or a new `layerFog.test.js`): no layer or FEW/SCT
       gives the visibility's fog at every height; OVC008 gives the visibility's fog above the
       layer's top, the in-cloud density from 60 ft above the base up through the layer, and a
       monotone ramp between; BKN counts, SCT does not; the scripted low-IFR values are unchanged
       (the existing cards still pass).
-- [ ] e2e (`?debug` hook or a stubbed `/api/metar` with `OVC008` at KDFW): at the 4 NM final's spawn
+- [x] e2e (`?debug` hook or a stubbed `/api/metar` with `OVC008` at KDFW): at the 4 NM final's spawn
       inside the layer the scene's fog density is the in-cloud value; after descending below the base
       it is back to the visibility's (the break-out). With `FEW250` it stays at the visibility's the whole way.
-- [ ] 390x844 and 1280x720 screenshots in the PR show the grey-out and the break-out; the HUD stays
+- [x] 390x844 and 1280x720 screenshots in the PR show the grey-out and the break-out; the HUD stays
       readable (the canvas HUD is not fogged).
-- [ ] No per-frame allocation; frame-time probe within budget.
+- [x] No per-frame allocation; frame-time probe within budget.
 
 ## Test plan
 Unit card for `layerFog`; a Playwright spec with a stubbed METAR (tests/e2e/fixtures.js pattern)
