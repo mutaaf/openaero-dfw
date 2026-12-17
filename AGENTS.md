@@ -159,8 +159,9 @@ src/missions.js     mission catalogue (approaches by runway end, tours by spawn,
                     crosswind_today mission (weather.js pickCrosswindRunway, live METARs only)
                     + night/dusk missions (0060): `sun` (a TIME_MODES preset) flies for that mission's run;
                     missionSun keeps the player's When? choice and gives it back on the next mission without one
-src/landmarks.js    Dallas landmarks at true lat/lon (cited) + real heights, via geo.js;
-                    DOWNTOWN_DALLAS (map dot, skyline tour), ATT_STADIUM
+src/landmarks.js    Dallas-Fort Worth landmarks at true lat/lon (cited) + real heights, via geo.js;
+                    DOWNTOWN_DALLAS (map dot, skyline tour), ATT_STADIUM; DOWNTOWN_FORT_WORTH (0253: Burnett Plaza and
+                    the Bank of America Tower, plain prisms; the fortworth_skyline tour passes them off the left wing)
 src/gamepad.js      Gamepad API mapping (deadzone/expo, edges) + per-frame poll; a lazy chunk fetched once a pad shows up in
                     main.js updateGamepad's getGamepads (0161: also a pad pressed before boot's listener), PAD_CLICKS names the button each pad button presses.
                     Rumble (0228): pollGamepad(sim, hapticsOn) plays the pad's vibrationActuator 'dual-rumble' (Chromium; feature-detected elsewhere,
@@ -1067,6 +1068,7 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-12-17 (0253): 199.65 kB (the Fort Worth landmarks' two entries, their two prisms and the tour's mission entry and blurb, +0.19 kB over main's 199.46 measured the same way).
 2026-12-14 (0246): 198.07 kB (the warning banners' 0.5 s hold: aero.js bannerLastOn/bannerShown, two sim times and their reset, +0.07 kB).
 2026-12-14 (0245): 198.00 kB (the SPD label's plate: its rect, measureText on a length change and the fill, +0.19 kB over main's 197.81).
 2026-12-13 (0243): 197.48 kB, 3.52 kB of headroom bought back with no behaviour change: the landing coach's words and state

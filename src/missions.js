@@ -1,7 +1,7 @@
 // Mission catalogue. Approaches and takeoffs are defined by a real runway end (airports.js);
 // tours spawn a few km south of their landmark (landmarks.js), heading straight at it. The
 // <select> and mission loader are built from this table.
-import { DOWNTOWN_DALLAS, ATT_STADIUM } from './landmarks.js';
+import { DOWNTOWN_DALLAS, ATT_STADIUM, DOWNTOWN_FORT_WORTH } from './landmarks.js';
 import { latLonToSimMeters } from './geo.js';
 import { TIME_MODES } from './sun.js';
 
@@ -106,6 +106,8 @@ export const MISSIONS = [
   { key: 'upset_nose_low', label: 'Cessna Unusual Attitude: Nose Low', blurb: 'A moment after you start, your instructor rolls the Cessna into a steep diving turn and hands it over: throttle to idle, wings level, then nose up. Don\'t pull while banked.', kind: 'drill', aircraft: 'c172', pos: [GRAPEVINE_LAKE.x, GRAPEVINE_LAKE.z], aglFt: 5000, kias: 100, hdg: 0, upset: 'low' },
   { key: 'downtown_skyline', label: 'Downtown Dallas Skyline Tour', blurb: 'Fly past Bank of America Plaza and Reunion Tower over downtown Dallas.', kind: 'tour', pos: [DOWNTOWN_DALLAS.x, 520, DOWNTOWN_DALLAS.z + 3200], speedMps: 108, hdg: 0, throttle: 0.65 },
   { key: 'att_stadium', label: 'Arlington AT&T Stadium', blurb: 'Low over Arlington to AT&T Stadium and the ballpark next door.', kind: 'tour', pos: [ATT_STADIUM.x, 480, ATT_STADIUM.z + 2900], speedMps: 100, hdg: 0, throttle: 0.62 },
+  // 0253: northbound 600 m east of Burnett Plaza, so it and the Bank of America Tower pass off the left wing.
+  { key: 'fortworth_skyline', label: 'Downtown Fort Worth Skyline Tour', blurb: 'North past Burnett Plaza and the Bank of America Tower, the tallest two in Fort Worth, off your left wing.', kind: 'tour', pos: [DOWNTOWN_FORT_WORTH.x + 600, 460, DOWNTOWN_FORT_WORTH.z + 3200], speedMps: 100, hdg: 0, throttle: 0.62 },
 ];
 
 // `extra`: missions that exist only some days (today's crosswind challenge).

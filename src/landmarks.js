@@ -16,6 +16,11 @@ export const LANDMARKS = {
   margaretHuntHillBridge: { name: 'Margaret Hunt Hill Bridge', lat: 32.7800, lon: -96.8221, heightM: 122, spanBearingDeg: 60, source: `${WIKI}Margaret_Hunt_Hill_Bridge` },
   // heightM: the arches over the roof, "nearly 300 ft".
   attStadium: { name: 'AT&T Stadium', lat: 32.74778, lon: -97.09278, heightM: 91, source: `${WIKI}AT%26T_Stadium` },
+  // Fort Worth's two tallest (0253). Burnett Plaza: the page's {{Coord}} and 567 ft (its only height);
+  // Bank of America Tower: its {{coord}} and the infobox's 546.75 ft. Globe Life Field's page gives no
+  // height, so it is left out rather than guessed.
+  burnettPlaza: { name: 'Burnett Plaza', lat: 32.7505, lon: -97.3345, heightM: 567 * 0.3048, source: `${WIKI}Burnett_Plaza` },
+  bankOfAmericaTowerFw: { name: 'Bank of America Tower (Fort Worth)', lat: 32.7561, lon: -97.3306, heightM: 546.75 * 0.3048, source: `${WIKI}Bank_of_America_Tower_(Fort_Worth)` },
 };
 
 // Sim position (metres, +X east, -Z north) of a landmark.
@@ -28,3 +33,5 @@ export function landmarkPos(key) {
 // the skyline tour use it.
 export const DOWNTOWN_DALLAS = landmarkPos('bankOfAmericaPlaza');
 export const ATT_STADIUM = landmarkPos('attStadium');
+// Downtown Fort Worth, anchored on its tallest tower: the Fort Worth skyline tour flies past it.
+export const DOWNTOWN_FORT_WORTH = landmarkPos('burnettPlaza');
