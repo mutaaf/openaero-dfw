@@ -30,6 +30,7 @@ import {
 } from './weather.js';
 import { createTerrainLod } from './terrainLod.js';
 import { createLazyPhotoreal, photorealAllowed } from './photorealLazy.js';
+import { fetchJson } from './jsonBody.js';
 import { createGround, decodeDem, DEM_URL_PATH, yToFtMsl, REF_ELEV_M } from './terrain.js';
 import { airAt, isaDeviationC, tasFromIas, densityAltitudeFt, thinAir } from './atmosphere.js';
 import {
@@ -1804,15 +1805,17 @@ async function fetchWeather() {
     // no-store + a minute bucket: the zone's Browser Cache TTL can stretch cached edge
     // responses to hours, and weather must never be served stale from a browser cache.
     const bucket = Math.floor(Date.now() / 60000);
-    const res = await fetch(`${import.meta.env.BASE_URL}api/metar?ids=${WX_IDS}&t=${bucket}`, { cache: 'no-store' });
-    if (!res.ok) { metarLib ??= await import('./metar.js').catch(() => null); return; } // the scenario's turbulence rides in it too (0195)
-    const body = await res.json();
-    metarLib ??= await import('./metar.js'); // reading a report is a lazy chunk (0092)
-    const next = {};
-    for (const m of body.metars || []) next[m.icaoId] = metarLib.parseMetar(m);
-    if (Object.keys(next).length) sim.wxByIcao = next;
+    // null when offline, on an error status, or for a body that is not JSON (a static server's HTML page, 0254):
+    // the labelled scenario weather stays, with no console noise.
+    const body = await fetchJson(`${import.meta.env.BASE_URL}api/metar?ids=${WX_IDS}&t=${bucket}`, { cache: 'no-store' });
+    if (body?.metars?.length) {
+      metarLib ??= await import('./metar.js'); // reading a report is a lazy chunk (0092)
+      const next = {};
+      for (const m of body.metars) next[m.icaoId] = metarLib.parseMetar(m);
+      sim.wxByIcao = next;
+    }
   } catch (e) {
-    console.warn(e); // offline, or metar.js failed to load (the error names its chunk)
+    console.warn(e); // metar.js failed to load (the error names its chunk)
     // Keep the last real weather, or the labelled scenario weather.
   }
   metarLib ??= await import('./metar.js').catch(() => null); // the scenario's turbulence rides in it (0195)

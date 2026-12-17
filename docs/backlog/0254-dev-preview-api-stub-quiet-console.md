@@ -1,12 +1,12 @@
 ---
 id: 0254
 title: `npm run preview` and `dev` answer /openaero/api/* like the edge Worker's empty case, so a local boot has a clean console
-status: ready
+status: shipped
 priority: P2
 size: S
 lens: tech-health
 created: 2026-12-16
-pr:
+pr: 408
 ---
 
 ## Why
