@@ -13,7 +13,7 @@ const TILE_PNG = Buffer.from(
 );
 
 // Default weather for tests: a fixed, calm-ish METAR served for the edge API. vite preview
-// has no Worker, so without this every page load would log a 404.
+// has no Worker (its stub, vite.config.js apiStub, answers with no reports: scenario weather, 0254).
 export const TEST_METAR = {
   icaoId: 'KDFW', obsTime: Math.floor(Date.now() / 1000) - 600,
   rawOb: 'METAR KDFW 161953Z 18005KT 10SM FEW250 24/10 A3002', temp: 24, dewp: 10,

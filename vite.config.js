@@ -47,6 +47,23 @@ const creditsPage = {
   },
 };
 
+// Local /api (0254): `npm run dev` and `npm run preview` serve static files only, so /openaero/api/* fell through
+// to the HTML page (a 200 that fetchWeather could not parse) and the console filled with noise that hid real errors.
+// These answer the edge Worker's two routes with its empty case: no photoreal key, no reports (labelled scenario
+// weather). Dev and preview servers only (`apply: 'serve'`, server hooks alone): nothing reaches dist/, and
+// src/worker/ stays the only real /api. Playwright's page.route stubs still win (they answer before the server).
+const API_STUB = { '/openaero/api/config': '{}', '/openaero/api/metar': '{"metars":[]}' };
+// (A block body: a function returned from configureServer would run as Vite's post hook.)
+const stubApi = (server) => { server.middlewares.use((req, res, next) => {
+  const body = API_STUB[(req.url || '').split('?')[0]];
+  if (body === undefined) return next();
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(body);
+}); };
+export const apiStub = { name: 'local-api-stub', apply: 'serve', configureServer: stubApi, configurePreviewServer: stubApi };
+
 // Rapier (0043): its glue imports the .wasm as an ES module (`./rapier_wasm3d` → `import * as wasm from
 // "./rapier_wasm3d_bg.wasm"`), which neither Vite nor Node loads. Its own import of that file resolves to
 // src/world/rapierRaw.js (the same bindings, no .wasm import); physicsWorld.js initRapier instantiates the wasm.
@@ -63,7 +80,7 @@ const rapierWasm = {
 // Served at https://mutaafaziz.com/openaero/ — the base path is an invariant (AGENTS.md §3.2).
 export default defineConfig({
   base: '/openaero/',
-  plugins: [rapierWasm, noAnalyticsHeaders, creditsPage],
+  plugins: [rapierWasm, noAnalyticsHeaders, creditsPage, apiStub],
   // Boot budget (0084): three's prebuilt bundle is one module, so everything any lazy chunk
   // (glTF, 3D tiles) uses from it landed in the boot chunk. Its source is per-file and side-effect
   // free: the same single copy of three, but the bundler can leave the lazy chunks' classes in them.

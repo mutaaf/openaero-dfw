@@ -16,6 +16,7 @@ import { ecefToSim, ecefToSimRigid } from './ecef.js';
 import { createGoogleSession, ROOT_URL, PhotorealUnavailable, GOOGLE_FETCH } from './googleSession.js';
 import { courseVector } from './airports.js';
 import { patchNightGround } from './nightGround.js';
+import { fetchJson } from './jsonBody.js';
 
 const CALIB_EVERY_S = 1.5;
 const CALIB_MAX_M = 8;
@@ -80,8 +81,7 @@ export function createPhotoreal({ scene, camera, renderer, base, storage, isMobi
     if (state.status !== 'off') return;
     state.status = 'starting';
     try {
-      const res = await fetch(configUrl, { cache: 'no-store' });
-      const key = res.ok ? (await res.json()).googleTilesKey : null;
+      const key = (await fetchJson(configUrl, { cache: 'no-store' }))?.googleTilesKey; // null: no key, or no JSON (0254)
       if (!key) { state.status = 'off'; state.reason = 'no key'; return; }
       session = createGoogleSession({ key, fetch: (u, o) => fetch(u, o), storage });
       await session.getRoot(); // the one billable request (throws PhotorealUnavailable)

@@ -1057,7 +1057,7 @@ Start flight tap**, and the billable Google session still starts only there (see
 |---|---|
 | `npm run dev` | Vite dev server at http://localhost:5173/openaero/ |
 | `npm run build` | Production build into `dist/openaero/` |
-| `npm run preview` | Serve the production build locally (static only: the /api Worker isn't running, the client falls back) |
+| `npm run preview` | Serve the production build locally (static; the /api Worker isn't running: vite.config.js `apiStub` answers `api/config` with `{}` and `api/metar` with `{"metars":[]}`, the Worker's empty case, in dev and preview only (0254), so the console stays clean and the weather reads SCENARIO) |
 | `npx wrangler dev --local --port 8799` | Build first; serves assets **and** the edge Worker locally (real METARs) |
 | `npm test` | Unit tests (Vitest) |
 | `npm run e2e` | Playwright e2e (builds first) |
@@ -1068,6 +1068,7 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-12-17 (0254): 199.73 kB (src/jsonBody.js fetchJson: fetchWeather reads a non-JSON or failed response as no data, without a console warning, +0.07 kB).
 2026-12-17 (0253): 199.66 kB (the Fort Worth landmarks' two entries, their two prisms and the tour's mission entry and blurb, +0.20 kB over main's 199.46 measured the same way).
 2026-12-14 (0246): 198.07 kB (the warning banners' 0.5 s hold: aero.js bannerLastOn/bannerShown, two sim times and their reset, +0.07 kB).
 2026-12-14 (0245): 198.00 kB (the SPD label's plate: its rect, measureText on a length change and the fill, +0.19 kB over main's 197.81).
