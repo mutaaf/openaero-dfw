@@ -1,7 +1,7 @@
 // Landmarks at their true coordinates (ticket 0010): the tours point you at the real thing.
 import { test, expect } from './fixtures.js';
 import { BASE, stubTiles, enterCockpit, collectErrors } from './helpers.js';
-import { LANDMARKS, landmarkPos, DOWNTOWN_DALLAS, ATT_STADIUM } from '../../src/landmarks.js';
+import { LANDMARKS, landmarkPos, DOWNTOWN_DALLAS, ATT_STADIUM, DOWNTOWN_FORT_WORTH } from '../../src/landmarks.js';
 import { missionByKey } from '../../src/missions.js';
 
 test.beforeEach(async ({ page }) => { await stubTiles(page); });
@@ -12,7 +12,7 @@ const offNose = (s, t) => {
   return ((brg - s.headingDeg + 540) % 360) - 180;
 };
 
-for (const [mission, target, name] of [['downtown_skyline', DOWNTOWN_DALLAS, 'downtown Dallas'], ['att_stadium', ATT_STADIUM, 'AT&T Stadium']]) {
+for (const [mission, target, name] of [['downtown_skyline', DOWNTOWN_DALLAS, 'downtown Dallas'], ['att_stadium', ATT_STADIUM, 'AT&T Stadium'], ['fortworth_skyline', DOWNTOWN_FORT_WORTH, 'downtown Fort Worth']]) {
   test(`${mission} loads with ${name} within 15° of the nose`, async ({ page }) => {
     const errors = collectErrors(page);
     await enterCockpit(page);

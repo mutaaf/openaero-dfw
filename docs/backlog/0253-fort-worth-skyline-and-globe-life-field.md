@@ -1,12 +1,12 @@
 ---
 id: 0253
 title: Fort Worth skyline tour and Globe Life Field: two more landmarks you can recognise, at true coordinates
-status: ready
+status: shipped
 priority: P2
 size: M
 lens: content
 created: 2026-12-16
-pr:
+pr: 407
 ---
 
 ## Why
@@ -46,3 +46,18 @@ screenshot pair in the PR body.
 ## Out of scope
 Detailed building models, signage, a Fort Worth Stockyards or Sundance Square layer, moving
 parts, any host other than the allowed ones.
+
+## Builder notes (2026-12-17)
+- Burnett Plaza: the page's `{{Coord|32.7505|N|97.3345|W}}` (the infobox `coordinates` field is blank; the
+  coordinate sits at the foot of the page) and its only height, 567 ft. Bank of America Tower (Fort Worth):
+  `{{coord|32.7561|-97.3306}}` and the infobox's 546.75 ft.
+- Globe Life Field is **left out**: its page gives coordinates but no building height. The infobox's `elevation` 278 ft is
+  neither the site's elevation (the DEM reads ~568 ft MSL there) nor labelled a height, so it is ambiguous, not a source.
+- Checked against Esri z17: Burnett Plaza's point lands on the slab beside Burnett Park; the Bank of America
+  Tower's four-decimal point falls in its shadow within ~50 m of the pinwheel roof. Not moved: the page's
+  numbers are used as given.
+- Every tour (Dallas, AT&T, this one) descends (~500-1,900 fpm) and speeds up from its spawn (the 737 at 0.62
+  throttle): an existing tour trait, not this ticket's. Left for the Scout.
+- Validation panel: the label is "Downtown Fort Worth Towers Tour" (two stand-ins are not a skyline; the key stays
+  `fortworth_skyline`), the blurb says "ahead and to your left" (on an upright phone's ~42° view the towers leave
+  the screen long before they are abeam the wing), and the spawn is 600 m up (the Dallas tour's height above ground).

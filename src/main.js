@@ -559,6 +559,10 @@ function buildSatelliteTerrain() {
   const att = new THREE.Mesh(new THREE.CylinderGeometry(150, 130, attH, 24), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
   att.position.y = attH / 2;
   place('attStadium', att);
+
+  // Fort Worth (0253): plain prisms to the cited heights (footprints and colours are stand-ins, not surveyed)
+  tower('burnettPlaza', 50, 0x1f2937);
+  tower('bankOfAmericaTowerFw', 44, 0x64748b);
   seatLandmarks();
 }
 
