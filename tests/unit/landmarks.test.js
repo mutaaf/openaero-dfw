@@ -68,14 +68,20 @@ describe('landmarks at their true coordinates', () => {
       expect(d).toBeGreaterThan(2000);
       expect(d).toBeLessThan(6000);
     }
-    // Off the wing, not through the roof: the track passes the towers a few hundred metres aside.
-    for (const k of ['burnettPlaza', 'bankOfAmericaTowerFw']) expect(Math.abs(m.pos[0] - landmarkPos(k).x)).toBeGreaterThan(150);
+    // Off the LEFT wing, not through the roof: northbound, the track passes east of both towers, a few hundred metres aside.
+    for (const k of ['burnettPlaza', 'bankOfAmericaTowerFw']) expect(m.pos[0] - landmarkPos(k).x, k).toBeGreaterThan(300);
+    // Clear above them: every tour sinks from its spawn (the 737 at 0.62 throttle; a hands-off headless run lost
+    // ~180-195 m by the towers), and the DEM puts their ground at 614-615 ft MSL, ~3 m above the datum (allow 20 m).
+    for (const k of ['burnettPlaza', 'bankOfAmericaTowerFw']) {
+      expect(m.pos[1] - 200, k).toBeGreaterThan(20 + LANDMARKS[k].heightM + 100);
+    }
   });
 });
 
 // Fort Worth's two tallest towers (0253): the numbers are the cited pages' (Burnett Plaza: the
 // {{Coord}} under its infobox, 567 ft; Bank of America Tower: its {{coord}}, the infobox's
-// 546.75 ft). Globe Life Field's page gives no height, so it is not a landmark (never a guess).
+// 546.75 ft). Globe Life Field's page gives no building height (its infobox `elevation` 278 ft is neither the site's
+// ~568 ft MSL nor labelled a height), so it is not a landmark (never a guess).
 describe('Fort Worth landmarks (0253)', () => {
   const FT = 0.3048;
   const R = 6378137, D = Math.PI / 180;
@@ -91,7 +97,7 @@ describe('Fort Worth landmarks (0253)', () => {
       expect(l.source).toBe(`https://en.wikipedia.org/wiki/${page}`);
       expect(l.lat).toBe(lat);
       expect(l.lon).toBe(lon);
-      expect(l.heightM).toBeCloseTo(ft * FT, 0);
+      expect(l.heightM).toBeCloseTo(ft * FT, 2);
       expect(l.lat).toBeGreaterThan(32.5); expect(l.lat).toBeLessThan(33.2);
       expect(l.lon).toBeGreaterThan(-97.6); expect(l.lon).toBeLessThan(-96.5);
       const g = back(landmarkPos(key));
@@ -107,7 +113,7 @@ describe('Fort Worth landmarks (0253)', () => {
     expect(DOWNTOWN_FORT_WORTH.z).toBeLessThan(17500);
   });
 
-  it('no landmark for Globe Life Field: its page has coordinates but no height', () => {
+  it('no landmark for Globe Life Field: its page has coordinates but no usable height', () => {
     expect(Object.values(LANDMARKS).some((l) => /Globe_Life/.test(l.source))).toBe(false);
   });
 });
