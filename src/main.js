@@ -161,6 +161,7 @@ const sim = {
   wake: null, // the wake-turbulence lesson (0115, wake.js): its state on that mission, the jet ahead's path (traffic.js)
   shortField: null, // the short-field landing lesson (0181, shortField.js): its approach, touchdown and roll
   noFlap: null, // the no-flap landing lesson (0210, noFlap.js): its approach speed, float and roll
+  softLanding: null, // the soft-field landing lesson (0256, softLanding.js): its level-off, nose wheel, brakes and roll
   wingLow: null, // the wing-low crosswind lesson (0188, wingLow.js): its wind, its touchdown
   touchYaw: 0, // the touch pedals (0188): shown on the wing-low lesson, -1..1 (+ = right)
   // Dead-stick challenge (0036, deadStick.js): its state on that mission, and the dead engine
@@ -885,7 +886,7 @@ function checkStabilizedGate() {
   if (step === 'reset') sim.gate = null;
   if (step !== 'evaluate') return;
   const gate = sim.gate = stabilizedGate({
-    iasKt: sim.iasKts, vref: sim.shortField ? sfdLib.GATE_VREF : vrefFor(sim.spec, sim.flapsIndex), gustAddKts: coachGustKts(), vsFpm: sim.gateVsFpm ?? sim.vsiFpm, gearDown: gearLocked(sim),
+    iasKt: sim.iasKts, vref: sim.shortField ? sfdLib.GATE_VREF : sim.softLanding ? slLib.GATE_VREF : vrefFor(sim.spec, sim.flapsIndex), gustAddKts: coachGustKts(), vsFpm: sim.gateVsFpm ?? sim.vsiFpm, gearDown: gearLocked(sim),
     // The two landing notches (737: 30°/40°, 172: 20°/30°), set and there (not in transit).
     flapsOk: flapsLanding(lessonFlaps()), // 0181: the short-field lesson's 30°
     // The wake lesson (0115): above the 3° path up to a path past the jet's touchdown point is on path (wake.js).
@@ -1168,6 +1169,24 @@ function checkNoFlap(dt) {
   s.onGround = sim.onGround; s.gsKts = sim.gsKts; s.wx = sim.wx;
   nfLib.noFlapStep(f, s, dt);
 }
+// Soft-field landing (0256, softLanding.js): the band, the power in the level-off, the touchdown, the nose wheel, the brakes, the stop.
+let slLib = null;
+const _slIn = { alongM: 0, crossM: 0, aglFt: 0, vsFpm: 0, iasKts: 0, onGround: false, gsKts: 0, throttle: 0, noseOn: false, pitchDeg: 0, pitchRateDps: 0, brakePress: 0, wx: null };
+function checkSoftLanding(dt) {
+  const f = sim.softLanding;
+  if (!f) return;
+  sim.surfaceMu = f.end === sim.activeEnd ? slLib.SURFACE_MU : null; // soft on the lesson's runway only, not the next field's (device panel)
+  if ((f.stopped && sim.onGround) || !cockpitEntered || modalOpen()) return; // after the graded stop, until it flies again
+  const g = f.end === sim.activeEnd ? sim.approach : approachGeometry(f.end, sim.pos);
+  const s = _slIn;
+  s.alongM = -g.distM; s.crossM = g.crossM; s.aglFt = (sim.pos.y - sim.groundY - sim.spec.gearHeight) * M_TO_FT; s.vsFpm = sim.vsiFpm; s.iasKts = sim.iasKts;
+  s.onGround = sim.onGround; s.gsKts = sim.gsKts; s.throttle = sim.throttle; s.wx = sim.wx; s.brakePress = sim.brakePress ?? 0;
+  _euler.setFromQuaternion(sim.quat, 'YXZ');
+  // The nose tyre's load (gear.js); JSBSim reports none: the nose is on its wheel when the pitch is under 2° there.
+  s.noseOn = sim.wheelLoads && !jsbsim?.flies(sim.aircraftKey) ? sim.wheelLoads[0] > 0 : sim.onGround && _euler.x * RAD_TO_DEG < 2;
+  s.pitchDeg = _euler.x * RAD_TO_DEG; s.pitchRateDps = sim.angVel.x * RAD_TO_DEG;
+  slLib.softLandingStep(f, s, dt);
+}
 // Wing-low crosswind landing (0188, wingLow.js): the touchdown's bank into the wind, the nose against the runway, the first main.
 let wlLib = null;
 const _wlIn = { aglFt: 0, onGround: false, bankRightDeg: 0, noseHdgT: 0, pitchDeg: 0, loads: null, driftKts: 0 };
@@ -1194,14 +1213,16 @@ function startDrills(mission) {
   sim.rto = null;
   sim.windshear = null;
   sim.steepTurns = sim.upset = sim.wake = sim.slowFlight = sim.shortField = sim.noFlap = sim.emergencyDescent = null;
-  sim.softField = sim.surfaceMu = sim.shortTakeoff = null;
+  sim.softField = sim.surfaceMu = sim.shortTakeoff = sim.softLanding = null;
   sim.wingLow = sim.xwTakeoff = null; sim.touchYaw = 0;
   endGroundRef();
   sim.dh = null;
   sim.engineFailed = !!mission.deadStick;
-  drillCoach = !!(mission.stallDrill || mission.deadStick || mission.pattern || mission.engineOutFt || mission.rto || mission.steepTurns || mission.upset || mission.wake || mission.slowFlight || mission.emergencyDescent || mission.shortField || mission.noFlap || mission.softField || mission.shortTakeoff || mission.wingLow || mission.xwTakeoff || mission.aroundPoint || mission.rectCourse || mission.sTurns);
+  drillCoach = !!(mission.stallDrill || mission.deadStick || mission.pattern || mission.engineOutFt || mission.rto || mission.steepTurns || mission.upset || mission.wake || mission.slowFlight || mission.emergencyDescent || mission.shortField || mission.noFlap || mission.softLanding || mission.softField || mission.shortTakeoff || mission.wingLow || mission.xwTakeoff || mission.aroundPoint || mission.rectCourse || mission.sTurns);
   if (mission.shortField) loadDrill(mission, sfdLib, 'shortField', (lib) => { sfdLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.shortField = lib.createShortField(runwayEnd(mission.airport, mission.rwy), mission.tailwind); refreshWeather(); } });
   if (mission.noFlap) loadDrill(mission, nfLib, 'noFlap', (lib) => { nfLib = lib; if (sim.aircraftKey === mission.aircraft) sim.noFlap = lib.createNoFlap(runwayEnd(mission.airport, mission.rwy)); });
+  // The soft-field landing (0256): the soft-field takeoff's surface (0182) for the landing's roll, for as long as the lesson flies.
+  if (mission.softLanding) loadDrill(mission, slLib, 'softLanding', (lib) => { slLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.softLanding = lib.createSoftLanding(runwayEnd(mission.airport, mission.rwy)); sim.surfaceMu = lib.SURFACE_MU; } });
   // The wing-low lesson (0188): its wind is currentWeather()'s while it flies (the live METAR's when it suits, else its scenario's).
   if (mission.wingLow) loadDrill(mission, wlLib, 'wingLow', (lib) => { wlLib = lib; if (sim.aircraftKey === mission.aircraft) { sim.wingLow = lib.createWingLow(runwayEnd(mission.airport, mission.rwy)); refreshWeather(); } });
   // The crosswind takeoff (0220): the wing-low lesson's wind, currentWeather()'s while it flies.
@@ -1263,13 +1284,14 @@ function checkBounce(dt) {
     sim.lastLanding = null; // a go-around (or a balloon away), not a landing
     resetCoach();
     if (bounce.bounces && sim.throttle > 0.9) showToast('Going around after the bounce: good call');
-  } else if (bounce.settled && !(sim.shortField && !sim.shortField.stopped) && !(sim.noFlap && !sim.noFlap.stopped)) { // the short-field (0181) and no-flap (0210) lessons are graded at the stop
+  } else if (bounce.settled && !(sim.shortField && !sim.shortField.stopped) && !(sim.noFlap && !sim.noFlap.stopped) && !(sim.softLanding && !sim.softLanding.stopped)) { // the short-field (0181), no-flap (0210) and soft-field (0256) lessons are graded at the stop
     const p = pendingLanding;
     pendingLanding = null;
     let r = capBounced(p.result, bounce.bounces);
     const f = sim.shortField;
     if (f?.end.id === p.end.id) r = sfdLib.shortFieldResult(r, f, sfdLib.pohRollFt(f.end.elevFt, sim.wx.altimInHg, sim.wx.tempC ?? 15, sfdLib.headwindKts(sim.wx, f.end.hdgT)), sim.assist === 'kid');
     if (sim.noFlap?.end.id === p.end.id) r = nfLib.noFlapResult(r, sim.noFlap, sim.assist === 'kid');
+    if (sim.softLanding?.end.id === p.end.id) r = slLib.softLandingResult(r, sim.softLanding, sim.assist === 'kid');
     finishLanding(r, p.end, p.gate, p.bestKey);
   }
 }
@@ -1582,9 +1604,10 @@ const wingLowCoachIn = () => {
   coachInput.noseOffDeg = ((-_euler.y * RAD_TO_DEG - sim.wingLow.end.hdgT) % 360 + 540) % 360 - 180;
   return coachInput;
 };
-const coachKts = () => (sim.shortField ? sfdLib.APPROACH_KTS : sim.noFlap ? nfLib.APPROACH_KTS : sim.emergencyDescent ? edLib.ED_KID_KTS : bugKts(sim.spec, sim.flapsIndex, sim.wx)); // 0209: the bug's ±5 is the 95-105 band; 0219: + half the gust factor
-const coachGustKts = () => (sim.shortField || sim.noFlap || sim.emergencyDescent || !(sim.flapsIndex > 0) ? 0 : gustAddKts(sim.spec, sim.wx)); // the bug's gust share (0219)
-const lessonFlaps = () => (sim.noFlap ? nfLib.STUCK_FLAPS : sim.shortField ? sfdLib.FULL_FLAPS : sim.wingLow ? wlLib.FLAPS : landingFlaps(sim.spec)); // 0188: POH p. 4-34, the minimum flaps
+const coachKts = () => (sim.shortField ? sfdLib.APPROACH_KTS : sim.noFlap ? nfLib.APPROACH_KTS : sim.softLanding ? slLib.APPROACH_KTS : sim.emergencyDescent ? edLib.ED_KID_KTS : bugKts(sim.spec, sim.flapsIndex, sim.wx)); // 0209: the bug's ±5 is the 95-105 band; 0219: + half the gust factor
+const coachGustKts = () => (sim.shortField || sim.noFlap || sim.softLanding || sim.emergencyDescent || !(sim.flapsIndex > 0) ? 0 : gustAddKts(sim.spec, sim.wx)); // the bug's gust share (0219)
+const lessonFlaps = () => (sim.noFlap ? nfLib.STUCK_FLAPS : sim.shortField ? sfdLib.FULL_FLAPS : sim.softLanding ? slLib.FULL_FLAPS : sim.wingLow ? wlLib.FLAPS : landingFlaps(sim.spec)); // 0188: POH p. 4-34, the minimum flaps
+const _slRoll = { kid: false, gsKts: 0, brakePress: 0 };
 function updateCoach(dt) {
   let prompt = null;
   // Every final is coached (0073), and any approach the player takes over from the autopilot.
@@ -1592,7 +1615,7 @@ function updateCoach(dt) {
   // ...and the dead-stick challenge (0036) to the stop; the engine failure after takeoff (0104)
   // from the spawn, but not on the runway between a hop and the failure (no "brakes" mid-takeoff).
   if (sim.windshear && !wsLib.shearLive(sim.windshear)) { /* graded (0112): no landing coach under its card */ }
-  else if ((coachEnabled && (sim.loadedMission?.kind === 'final' || coachHandover || (sim.toCoach && !sim.toCoach.over))) || (drillCoach && (stallLive() || sim.deadStick || sim.pattern || sim.steepTurns || sim.upset || sim.slowFlight || sim.emergencyDescent || sim.wake || sim.shortField || sim.noFlap || sim.wingLow || (sim.groundRef && grLib.live(sim.groundRef)) || (sim.softField && !sfoLib.softFieldDone(sim.softField)) || (sim.shortTakeoff && !stoLib.shortTakeoffDone(sim.shortTakeoff)) || (sim.xwTakeoff && !xtLib.xwTakeoffDone(sim.xwTakeoff)) || (sim.rto && rtoLib.rtoLive(sim.rto)) || (sim.engineOut && (sim.engineFailed || !sim.onGround || !coach.flown))))) {
+  else if ((coachEnabled && (sim.loadedMission?.kind === 'final' || coachHandover || (sim.toCoach && !sim.toCoach.over))) || (drillCoach && (stallLive() || sim.deadStick || sim.pattern || sim.steepTurns || sim.upset || sim.slowFlight || sim.emergencyDescent || sim.wake || sim.shortField || sim.noFlap || sim.softLanding || sim.wingLow || (sim.groundRef && grLib.live(sim.groundRef)) || (sim.softField && !sfoLib.softFieldDone(sim.softField)) || (sim.shortTakeoff && !stoLib.shortTakeoffDone(sim.shortTakeoff)) || (sim.xwTakeoff && !xtLib.xwTakeoffDone(sim.xwTakeoff)) || (sim.rto && rtoLib.rtoLive(sim.rto)) || (sim.engineOut && (sim.engineFailed || !sim.onGround || !coach.flown))))) {
     coachInput.aglFt = sim.aglFt;
     coachInput.vsiFpm = sim.vsiFpm;
     coachInput.papiWhite = sim.papiWhite;
@@ -1608,6 +1631,7 @@ function updateCoach(dt) {
     coachInput.gearLocked = gearLocked(sim);
     coachInput.flapsLanding = flapsLanding(lessonFlaps()); // 0181: the POH's full 30° on the short-field lesson
     coachInput.flareFt = sim.shortField ? sfdLib.FLARE_FT : undefined; // 0181: the nose holds 61 past the fence
+    coachInput.idleFt = sim.softLanding ? 0 : undefined; // 0256: power through the level-off, never "Idle the throttle"
     coachInput.wet = sim.wetRunway;
     // The drill's missed approach (0047): coached from the gate's call to 2,000 ft. Here the
     // gear prompt means "still down" and the flaps prompt "still at landing flaps" (lever).
@@ -1630,6 +1654,7 @@ function updateCoach(dt) {
       : sim.wake ? wakeLib.wakePrompt(sim.wake, coachInput, sim.approach.heightAbovePathM)
       : sim.shortField ? sfdLib.shortFieldPrompt(sim.shortField, coachInput, sim.approach)
       : sim.noFlap ? nfLib.noFlapPrompt(sim.noFlap, coachInput)
+      : sim.softLanding ? slLib.softLandingPrompt(sim.softLanding, coachInput)
       : sim.wingLow ? wlLib.wingLowPrompt(sim.wingLow, wingLowCoachIn())
       : sim.softField ? sfoLib.softFieldPrompt(sim.softField, sim, _euler.x * RAD_TO_DEG)
       : sim.shortTakeoff ? stoLib.shortTakeoffPrompt(sim.shortTakeoff, sim, _euler.x * RAD_TO_DEG)
@@ -1652,6 +1677,11 @@ function updateCoach(dt) {
     if (coach.done) coachDoneS += dt;
     // After the landing the rollout prompts run to the stop; "Stopped" then fades.
     prompt = coach.prompt === 'stopped' && coachDoneS > COACH_DONE_SHOW_S + 20 ? null : coach.prompt;
+    // The soft-field landing's roll (0256): nose up, then down gently, no brakes, in place of "Touchdown! Hold the brakes".
+    if (sim.softLanding && coach.done && sim.onGround && !(coach.prompt ?? '').startsWith('bounce')) {
+      _slRoll.kid = coachInput.kid; _slRoll.gsKts = sim.gsKts; _slRoll.brakePress = sim.brakePress ?? 0;
+      prompt = slLib.softLandingRollPrompt(sim.softLanding, _slRoll) ?? prompt;
+    }
   }
   // The coach is silent while the autopilot flies, so the tutor takes its card then.
   const caption = updateTutor(dt);
@@ -2032,6 +2062,7 @@ function step6DofPhysics(dt) {
   if (sim.pattern?.ent && cockpitEntered) patLib.entryStep(sim.pattern, sim); // 0187: how the join was flown (the sim flies on behind the menu: so does this)
   checkShortField(dt);
   checkNoFlap(dt);
+  checkSoftLanding(dt);
   checkWingLow(dt);
   checkSoftField(dt);
   checkShortTakeoff(dt);
@@ -2851,6 +2882,9 @@ function applyAssists(cfg, pitchIn, rollIn, yawIn, dt) {
   runwayUnderWheels(gsMps, noseDeg);
   shapeControls(cfg, assistState, _assistIn, dt, _assistOut);
   if (sim.onGround) {
+    // The soft-field landing (0256): Kid's guide holds the stick back on the roll, the nose wheel up to its slow end.
+    const kidNose = sim.softLanding && cfg.handsOff ? slLib.kidNosePitchDeg(sim.softLanding, sim.gsKts) : null;
+    if (kidNose !== null) _assistOut.elev = Math.min(_assistOut.elev, elevatorForPitch(kidNose, _assistIn.pitchDeg, sim.angVel.x));
     // The takeoff roll's stick, power and the stop are the player's, smoothed like Pilot's.
     sim.elevInput = THREE.MathUtils.lerp(sim.elevInput, _assistOut.elev, dt * 10);
     sim.aileronInput = THREE.MathUtils.lerp(sim.aileronInput, _assistOut.ail, dt * 10);
@@ -2866,6 +2900,7 @@ function applyAssists(cfg, pitchIn, rollIn, yawIn, dt) {
     _assistCfg.gearDown = sim.gearDown; _assistCfg.flapsIndex = sim.flapsIndex;
     autoConfigure(spec, sim, _assistCfg);
     if (sim.shortField && _assistCfg.flapsIndex >= landingFlaps(spec)) _assistCfg.flapsIndex = sfdLib.FULL_FLAPS; // 0181: the POH's 30°
+    if (sim.softLanding && _assistCfg.flapsIndex >= landingFlaps(spec)) _assistCfg.flapsIndex = slLib.FULL_FLAPS; // 0256: the same 30°
     if (flapsStuck()) _assistCfg.flapsIndex = 0; // 0210: the lever is stuck
     sim.gearDown = _assistCfg.gearDown; sim.flapsIndex = _assistCfg.flapsIndex;
   }
@@ -2881,7 +2916,7 @@ function applyAssists(cfg, pitchIn, rollIn, yawIn, dt) {
     } else if (wheelHeightM > 8) {
       const gammaDeg = Math.atan2(sim.vel.y, Math.max(20, gsMps)) * RAD_TO_DEG;
       // The go-around drill's fast approach; the steep turns' entry speed (0161).
-      const drillKts = sim.goAround?.phase === 'approach' ? sim.goAround.holdKts + coachGustKts() : sim.steepTurns || sim.groundRef ? sim.loadedMission.kias : sim.slowFlight ? sfLib.slowKidKts(sim.slowFlight) : sim.emergencyDescent ? edLib.ED_KID_LEVEL_KTS : sim.shortField ? sfdLib.kidKts(flapsLanding(sfdLib.FULL_FLAPS), gustAddKts(spec, sim.wx)) : sim.noFlap ? nfLib.APPROACH_KTS + gustAddKts(spec, sim.wx) : 0;
+      const drillKts = sim.goAround?.phase === 'approach' ? sim.goAround.holdKts + coachGustKts() : sim.steepTurns || sim.groundRef ? sim.loadedMission.kias : sim.slowFlight ? sfLib.slowKidKts(sim.slowFlight) : sim.emergencyDescent ? edLib.ED_KID_LEVEL_KTS : sim.shortField ? sfdLib.kidKts(flapsLanding(sfdLib.FULL_FLAPS), gustAddKts(spec, sim.wx)) : sim.noFlap ? nfLib.APPROACH_KTS + gustAddKts(spec, sim.wx) : sim.softLanding ? slLib.APPROACH_KTS + gustAddKts(spec, sim.wx) : 0;
       sim.throttle = autoThrottle(drillKts || kidTargetKts(spec, sim.flapsIndex, gustAddKts(spec, sim.wx)), gammaDeg, dt);
     } else {
       sim.throttle = Math.max(0, sim.throttle - dt * 0.5); // retard in the flare, like the autoland
@@ -3394,7 +3429,7 @@ byId('selAircraft').addEventListener('change', (e) => {
   const hotDay = sim.shortTakeoff?.hot || sim.shortField?.wx; // 0232: the tailwind's air too
   sim.steepTurns = sim.upset = sim.wake = sim.slowFlight = sim.shortField = sim.noFlap = sim.emergencyDescent = null;
   if (sim.shortTakeoff) sim.brakesOn = false; // 0225: the lesson's held brakes go with it (device panel)
-  sim.softField = sim.surfaceMu = sim.shortTakeoff = null;
+  sim.softField = sim.surfaceMu = sim.shortTakeoff = sim.softLanding = null;
   if (hotDay) refreshWeather(); // 0226: and its scenario air
   if (sim.wingLow || sim.xwTakeoff) { sim.wingLow = sim.xwTakeoff = null; sim.touchYaw = 0; refreshWeather(); } // 0188, 0220: the lesson's wind goes with it
   endGroundRef(); // 0211: and this one's, with its pole
@@ -4026,7 +4061,7 @@ window.openaeroDebug = () => {
     touchYaw: sim.touchYaw,
     xwTakeoff: sim.xwTakeoff && xtLib.debugSnap(sim.xwTakeoff), // xwTakeoff.js (0220)
     // The runway lessons' state with their runway end's id (shortField.js 0181, softField.js 0182, shortTakeoff.js 0225).
-    ...Object.fromEntries(['shortField', 'softField', 'shortTakeoff'].map((k) => [k, sim[k] && { ...sim[k], end: sim[k].end.id }])),
+    ...Object.fromEntries(['shortField', 'softField', 'shortTakeoff', 'softLanding'].map((k) => [k, sim[k] && { ...sim[k], end: sim[k].end.id }])),
     surfaceMu: sim.surfaceMu,
     takeoffCalls: [...sim.takeoffCalls],
     landmarks: debugScreen?.landmarkSeats(landmarks, ground) ?? null, // ?debug (debugScreen.js)
