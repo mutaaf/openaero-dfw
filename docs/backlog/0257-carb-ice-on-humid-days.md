@@ -1,13 +1,15 @@
 ---
 id: 0257
 title: "Carburetor ice: a humid, cool-to-mild METAR can choke the Cessna's engine until you pull carb heat"
-status: proposed
+status: dropped
 priority: P2
 size: M
 lens: authenticity
 created: 2026-12-19
 pr:
 ---
+
+> Dropped 2026-12-20: the 172S has a fuel-injected IO-360-L2A (POH Sec. 1, 7-22), no carburetor; see docs/LESSONS.md 2026-12-20.
 
 ## Why
 The C172's carburetor engine is the one failure a real student meets on an ordinary day, with no storm and no
