@@ -87,9 +87,9 @@ describe('the dev/preview /api stub (0254)', () => {
 describe('the dev/preview ads loader stub (0255)', () => {
   // index.html loads ../ads/v1/ads.js (Marquee, same-origin in production, AGENTS.md invariant 3); a local server has no
   // /ads/, so the stub answers it with the empty loader tests/e2e/fixtures.js serves: no 404, no ads (src/ads.js's no-op).
-  function serve(url) {
+  function serve(url, hook = 'configurePreviewServer') {
     let mw = null;
-    apiStub.configurePreviewServer({ middlewares: { use: (fn) => { mw = fn; } } });
+    apiStub[hook]({ middlewares: { use: (fn) => { mw = fn; } } });
     const res = { statusCode: 404, headers: {}, body: null, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, end(b) { this.body = b; } };
     const next = vi.fn();
     mw({ url }, res, next);
@@ -97,8 +97,8 @@ describe('the dev/preview ads loader stub (0255)', () => {
   }
 
   it('answers /ads/v1/ads.js (with or without a query) as an empty, uncached script', () => {
-    for (const url of ['/ads/v1/ads.js', '/ads/v1/ads.js?v=3']) {
-      const { res, next } = serve(url);
+    for (const [url, hook] of [['/ads/v1/ads.js', 'configurePreviewServer'], ['/ads/v1/ads.js?v=3', 'configurePreviewServer'], ['/ads/v1/ads.js', 'configureServer']]) {
+      const { res, next } = serve(url, hook);
       expect(next, url).not.toHaveBeenCalled();
       expect(res.statusCode, url).toBe(200);
       expect(res.headers['content-type'], url).toMatch(/^(text|application)\/javascript/);

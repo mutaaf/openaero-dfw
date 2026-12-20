@@ -49,7 +49,7 @@ const creditsPage = {
 
 // Local /api (0254): `npm run dev` and `npm run preview` serve static files only, so /openaero/api/* fell through
 // to the HTML page (a 200 that fetchWeather could not parse) and the console filled with noise that hid real errors.
-// These answer the edge Worker's two routes with its empty case (and the ads loader, 0255): no photoreal key, no reports (labelled scenario
+// These answer the edge Worker's two routes with its empty case (and, 0255, the separate Marquee ads loader): no photoreal key, no reports (labelled scenario
 // weather). Dev and preview servers only (`apply: 'serve'`, server hooks alone): nothing reaches dist/, and
 // src/worker/ stays the only real /api. Playwright's page.route stubs still win (they answer before the server).
 const JSON_TYPE = 'application/json; charset=utf-8';
