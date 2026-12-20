@@ -49,18 +49,25 @@ const creditsPage = {
 
 // Local /api (0254): `npm run dev` and `npm run preview` serve static files only, so /openaero/api/* fell through
 // to the HTML page (a 200 that fetchWeather could not parse) and the console filled with noise that hid real errors.
-// These answer the edge Worker's two routes with its empty case: no photoreal key, no reports (labelled scenario
+// These answer the edge Worker's two routes with its empty case (and the ads loader, 0255): no photoreal key, no reports (labelled scenario
 // weather). Dev and preview servers only (`apply: 'serve'`, server hooks alone): nothing reaches dist/, and
 // src/worker/ stays the only real /api. Playwright's page.route stubs still win (they answer before the server).
-const API_STUB = { '/openaero/api/config': '{}', '/openaero/api/metar': '{"metars":[]}' };
+const JSON_TYPE = 'application/json; charset=utf-8';
+const API_STUB = {
+  '/openaero/api/config': [JSON_TYPE, '{}'],
+  '/openaero/api/metar': [JSON_TYPE, '{"metars":[]}'],
+  // 0255: index.html's ../ads/v1/ads.js (Marquee, same-origin in production, AGENTS.md invariant 3) has no local server,
+  // so it 404'd in every local boot. An empty loader, as tests/e2e/fixtures.js serves: no ads, src/ads.js's no-op path.
+  '/ads/v1/ads.js': ['text/javascript; charset=utf-8', ''],
+};
 // (A block body: a function returned from configureServer would run as Vite's post hook.)
 const stubApi = (server) => { server.middlewares.use((req, res, next) => {
-  const body = API_STUB[(req.url || '').split('?')[0]];
-  if (body === undefined) return next();
+  const stub = API_STUB[(req.url || '').split('?')[0]];
+  if (stub === undefined) return next();
   res.statusCode = 200;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Type', stub[0]);
   res.setHeader('Cache-Control', 'no-store');
-  res.end(body);
+  res.end(stub[1]);
 }); };
 export const apiStub = { name: 'local-api-stub', apply: 'serve', configureServer: stubApi, configurePreviewServer: stubApi };
 

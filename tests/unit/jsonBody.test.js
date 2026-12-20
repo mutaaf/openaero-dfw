@@ -3,6 +3,7 @@
 // Worker's two routes with its empty case, so a local boot has a clean console. The stub never reaches the build.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { jsonBody, fetchJson } from '../../src/jsonBody.js';
+import { readFileSync, existsSync } from 'node:fs';
 import config, { apiStub } from '../../vite.config.js';
 
 const html = () => new Response('<!DOCTYPE html><html></html>', { status: 200, headers: { 'content-type': 'text/html' } });
@@ -80,5 +81,44 @@ describe('the dev/preview /api stub (0254)', () => {
     for (const hook of ['transform', 'generateBundle', 'writeBundle', 'closeBundle', 'renderChunk', 'load', 'resolveId']) {
       expect(apiStub[hook], hook).toBeUndefined();
     }
+  });
+});
+
+describe('the dev/preview ads loader stub (0255)', () => {
+  // index.html loads ../ads/v1/ads.js (Marquee, same-origin in production, AGENTS.md invariant 3); a local server has no
+  // /ads/, so the stub answers it with the empty loader tests/e2e/fixtures.js serves: no 404, no ads (src/ads.js's no-op).
+  function serve(url) {
+    let mw = null;
+    apiStub.configurePreviewServer({ middlewares: { use: (fn) => { mw = fn; } } });
+    const res = { statusCode: 404, headers: {}, body: null, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, end(b) { this.body = b; } };
+    const next = vi.fn();
+    mw({ url }, res, next);
+    return { res, next };
+  }
+
+  it('answers /ads/v1/ads.js (with or without a query) as an empty, uncached script', () => {
+    for (const url of ['/ads/v1/ads.js', '/ads/v1/ads.js?v=3']) {
+      const { res, next } = serve(url);
+      expect(next, url).not.toHaveBeenCalled();
+      expect(res.statusCode, url).toBe(200);
+      expect(res.headers['content-type'], url).toMatch(/^(text|application)\/javascript/);
+      expect(res.headers['cache-control'], url).toBe('no-store');
+      expect(res.body, url).toBe('');
+    }
+  });
+
+  it('answers nothing else under /ads/ and nothing that only looks like it', () => {
+    for (const url of ['/ads/', '/ads/v1/', '/ads/v1/other.js', '/ads/v2/ads.js', '/openaero/ads/v1/ads.js', '/ads/v1/ads.jsx']) {
+      const { res, next } = serve(url);
+      expect(next, url).toHaveBeenCalledOnce();
+      expect(res.body, url).toBeNull();
+    }
+  });
+
+  it('is the path index.html asks for from the base, and the build never ships a loader', () => {
+    const html = readFileSync('index.html', 'utf8');
+    const src = html.match(/<script[^>]*src="([^"]*ads\.js)"/)[1];
+    expect(new URL(src, `http://localhost${config.base}`).pathname).toBe('/ads/v1/ads.js');
+    expect(existsSync('public/ads') || existsSync('public/ads.js')).toBe(false);
   });
 });

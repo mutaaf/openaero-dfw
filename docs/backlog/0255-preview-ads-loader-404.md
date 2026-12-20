@@ -1,7 +1,7 @@
 ---
 id: 0255
 title: A local `npm run preview` / `dev` boot answers the Marquee ads loader, so its console has no red 404
-status: ready
+status: shipped
 priority: P2
 size: S
 lens: tech-health
@@ -25,11 +25,11 @@ no-op fixtures.js serves). `src/ads.js` already treats a missing or blocked load
 Do not touch `src/ads.js`, `src/worker/` or any workflow.
 
 ## Acceptance criteria
-- [ ] `npm run build && npm run preview`, open the page, press Fly: the console has no 404 and no errors from our code
+- [x] `npm run build && npm run preview`, open the page, press Fly: the console has no 404 and no errors from our code
       (WebGL driver messages excepted).
-- [ ] No ad is shown or requested anywhere by the stub (empty body: the rewarded button stays hidden).
-- [ ] `dist/` contains no stub; `src/worker/` and the workflows are untouched.
-- [ ] e2e fixtures still win over the server's answer.
+- [x] No ad is shown or requested anywhere by the stub (empty body: the rewarded button stays hidden).
+- [x] `dist/` contains no stub; `src/worker/` and the workflows are untouched.
+- [x] e2e fixtures still win over the server's answer.
 
 ## Test plan
 Extend 0254's unit card for the plugin (or its e2e capture) so a request for `/ads/v1/ads.js` returns 200 with a JS content type

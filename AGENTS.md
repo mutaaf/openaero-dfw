@@ -1057,7 +1057,7 @@ Start flight tap**, and the billable Google session still starts only there (see
 |---|---|
 | `npm run dev` | Vite dev server at http://localhost:5173/openaero/ |
 | `npm run build` | Production build into `dist/openaero/` |
-| `npm run preview` | Serve the production build locally (static; the /api Worker isn't running: vite.config.js `apiStub` answers `api/config` with `{}` and `api/metar` with `{"metars":[]}`, the Worker's empty case, in dev and preview only (0254), so the console stays clean and the weather reads SCENARIO) |
+| `npm run preview` | Serve the production build locally (static; the /api Worker isn't running: vite.config.js `apiStub` answers `api/config` with `{}` and `api/metar` with `{"metars":[]}`, the Worker's empty case, and `/ads/v1/ads.js` (the Marquee loader, absent locally) with an empty script, no ads (0255), in dev and preview only (0254), so the console stays clean and the weather reads SCENARIO) |
 | `npx wrangler dev --local --port 8799` | Build first; serves assets **and** the edge Worker locally (real METARs) |
 | `npm test` | Unit tests (Vitest) |
 | `npm run e2e` | Playwright e2e (builds first) |
