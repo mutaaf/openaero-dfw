@@ -1,7 +1,7 @@
 ---
 id: 0215
 title: The 737's autobrake MAX stops ~15% short of Boeing's QRH flaps 40 distance
-status: proposed
+status: ready
 priority: P2
 size: M
 lens: authenticity
