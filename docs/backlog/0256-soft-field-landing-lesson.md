@@ -1,12 +1,12 @@
 ---
 id: 0256
 title: "KADS soft-field landing lesson: hold it off in ground effect on power, nose wheel up, no brakes"
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: content
 created: 2026-12-19
-pr:
+pr: 414
 ---
 
 ## Why
@@ -42,15 +42,15 @@ pressure caps B; Kid's brakes are not its own), the sink at touchdown (landing.j
 softly and holds the nose off; its card scores the touchdown and the nose wheel.
 
 ## Acceptance criteria
-- [ ] The mission appears in Drills, flies at 390x844 touch and 1280x720 keyboard, and its first coach prompts are
+- [x] The mission appears in Drills, flies at 390x844 touch and 1280x720 keyboard, and its first coach prompts are
       spoken/drawn with the card's source line citing AFH ch. 9 pp. 9-22 to 9-24 in the file header.
-- [ ] A flight card pilot (tests/flight/softLanding.test.js, both models if the file has both): the AFH technique (power on,
+- [x] A flight card pilot (tests/flight/softLanding.test.js, both models if the file has both): the AFH technique (power on,
       1-2 ft hold-off, back stick after contact, no brakes) grades S or A; a nose-first touchdown or heavy braking caps C/B;
       an approach 15 kt fast floats and is named; the numbers the grader uses are printed by the card.
-- [ ] Nothing under `src/` outside the new chunk, `drills.js`, `missions.js`, `coach.js` word table and `main.js`'s one
+- [x] Nothing under `src/` outside the new chunk, `drills.js`, `missions.js`, `coach.js` word table and `main.js`'s one
       loader line changes behaviour for other missions; the boot chunk stays inside its budget (check `npm run check:fast`).
-- [ ] The results card's "Next time" tip is the lesson's own, not the generic landing tip.
-- [ ] If the flight model cannot hold the nose off on soft μ (gear.js), the card says what it cannot show, as 0182 did
+- [x] The results card's "Next time" tip is the lesson's own, not the generic landing tip.
+- [x] If the flight model cannot hold the nose off on soft μ (gear.js), the card says what it cannot show, as 0182 did
       for nose-wheel bogging; no number is tuned to pass.
 
 ## Test plan
@@ -60,3 +60,14 @@ card appears after a Kid landing.
 
 ## Out of scope
 A rough-field (rutted, not soft) variant; damage or nose-over; any new surface art; the other airframes.
+
+## Builder notes
+- Flaps 30: the AFH points at the short-field final-approach speed, and the POH flies that 61 KIAS only at flaps 30 (SHORT FIELD
+  LANDING), so the lesson flies shortField.js's FULL_FLAPS: the slowest touchdown the Handbook asks for is the full-flap one.
+- Flown (tests/flight/softLanding.test.js): the technique touches down at ~54 KIAS (stall 48), -42 fpm, 8° nose up, the nose
+  wheel held off to ~32 kt (S 99); the stick let go: down at 52 kt (B 80); flown on flat: nose with the mains (C); brakes: the
+  nose down at 44 kt even with the stick back (B); 15 kt fast: lands ~280 ft further in at 64 kt (B, named); idle through the
+  level-off: A, the power row and the tip.
+- What the sim cannot show (said in softLanding.js's header): a nose wheel bogging into soft ground (every tyre at one μ, as
+  0182), and power in the flare does not lower the touchdown speed (no propwash lift): power is graded as technique.
+- Kid's guide holds the nose at 8° on the roll and eases it down from 35 to 20 kt (a fixed half stick let it fall at 44 kt).

@@ -9,6 +9,7 @@ export const noFlap = () => import('./noFlap.js');
 export const wingLow = () => import('./wingLow.js');
 export const xwTakeoff = () => import('./xwTakeoff.js');
 export const softField = () => import('./softField.js');
+export const softLanding = () => import('./softLanding.js');
 export const shortTakeoff = () => import('./shortTakeoff.js');
 export const wake = () => import('./wake.js');
 export const upset = () => import('./upset.js');
