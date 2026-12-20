@@ -1,12 +1,12 @@
 ---
 id: 0258
 title: "Base-to-final overshoot: the coach names the skidding turn and the cross-controlled stall it invites"
-status: ready
+status: shipped
 priority: P2
 size: S
 lens: content
 created: 2026-12-19
-pr:
+pr: 420
 ---
 
 ## Why
@@ -25,10 +25,10 @@ skid it", and under a stated stall margin at that bank say "Too slow in the turn
 Silent for Kid when the autopilot-assisted guide already holds the track.
 
 ## Acceptance criteria
-- [ ] A scripted 25 kt crosswind base-to-final overshoot at 700 ft AGL, 35° bank, ball out, triggers the first line once.
-- [ ] A coordinated overshoot recovery (ball centred) triggers nothing extra.
-- [ ] The second line fires only inside the stated stall margin; both lines are captioned (0117) and spoken.
-- [ ] No coach line is added for the 737, the F-16, or any flight above 1,000 ft AGL.
+- [x] A scripted 25 kt crosswind base-to-final overshoot at 700 ft AGL, 35° bank, ball out, triggers the first line once.
+- [x] A coordinated overshoot recovery (ball centred) triggers nothing extra.
+- [x] The second line fires only inside the stated stall margin; both lines are captioned (0117) and spoken.
+- [x] No coach line is added for the 737, the F-16, or any flight above 1,000 ft AGL.
 
 ## Test plan
 tests/unit/overshoot.test.js (pure predicate edges, once-per-approach latch); a headless sim in tests/flight/ drives

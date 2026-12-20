@@ -231,6 +231,14 @@ src/coach.js        landing coach on every final (0073): gear, flaps, speed, cen
                     sink, flare/de-crab, then the rollout (pure state machine); a lazy chunk fetched at boot (0243),
                     main.js's coachLib?.stepCoach / coachText. Its boot half (the seen flag, createCoach, BOUNCE_HIGH_FT) is
                     src/coachPrefs.js, re-exported here for the drills and tests (tests/unit/lazyBoot.test.js)
+src/overshoot.js    base-to-final overshoot (0258, in coach.js's chunk): stepCoach puts overshootStep's line over every final's and
+                    drill's words (rank 3/4). The Cessna only, by hand (not Kid, not the autopilot), 100-1,000 ft AGL, within 3 NM of
+                    the active end, 100 ft past its extended centreline and banked ≥ 15° back towards it: the nose 3° into the turn
+                    (sim.betaDeg; the model's rudder side force cancels most of CYβ's, so a computed ball would hardly move) held 1 s
+                    says "Overshot: ease off the rudder, don't skid" once per flight (coach.os, createCoach's); the IAS under the
+                    bank's stall Vs/√cos φ + 5 kt (sim.stallKts) says "Too slow: lower the nose, roll level, go around" each time (no engine: no go-around).
+                    Each shows ≥ 4 s. AFH ch. 8 (base, final) and ch. 5 (cross-control stall); the numbers are the game's.
+                    Cards: tests/flight/overshoot.test.js (25 kt west wind, left traffic: skid once, coordinated none, slowed)
 src/drills.js       the drills' chunk loaders by name (0243): main.js loadDrill(mission, lib, 'shortField', arm) fetches this
                     one lazy chunk, then the drill's, so the boot chunk holds one import() for ~24 drills
                     e2e specs import `test` from tests/e2e/fixtures.js (speech stubbed: silent)
@@ -1068,6 +1076,7 @@ Start flight tap**, and the billable Google session still starts only there (see
 
 Budgets: JS ≤ 201 kB gzipped at boot, **enforced by `scripts/check-budget.mjs` in `npm run check` and
 `check:fast`** (the entry plus its modulepreloaded chunks, gzip -9, kB = 1000 B; it reads the number from this line).
+2026-12-20 (0258): 200.33 kB (the overshoot coach's inputs in updateCoach and coachInput's literal, createCoach's `os`, +0.07 kB over main's 200.26 measured the same way; the 0256 soft-field landing's +0.5 kB had gone unrecorded; overshoot.js rides in coach.js's lazy chunk).
 2026-12-17 (0254): 199.73 kB (src/jsonBody.js fetchJson: fetchWeather reads a non-JSON or failed response as no data, without a console warning, +0.07 kB).
 2026-12-17 (0253): 199.66 kB (the Fort Worth landmarks' two entries, their two prisms and the tour's mission entry and blurb, +0.20 kB over main's 199.46 measured the same way).
 2026-12-14 (0246): 198.07 kB (the warning banners' 0.5 s hold: aero.js bannerLastOn/bannerShown, two sim times and their reset, +0.07 kB).
