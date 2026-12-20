@@ -119,7 +119,7 @@ export function gearForces(body, spec, force, moment, dt = 0) {
 // body.surfaceMu: a softer surface's rolling μ in place of the runway's (0182's soft-field lesson). A game
 // choice for the brakes there: the larger of it and the paved brakes' μ (so a light pedal adds nothing over the
 // soft drag, and full brakes reach the paved muMax, above Raymer's soft-turf braked μ). The lesson only rolls on it
-// for its takeoff (main.js clears it at the card), so only an aborted roll brakes on it.
+// for its takeoff (main.js clears it at the card), and the soft-field landing (0256) only on its own runway (main.js checkSoftLanding).
 export function gearFriction(body, spec, fwd, vAlong, force, moment) {
   const loads = body.wheelLoads;
   const rollMu = body.surfaceMu ?? ROLLING_MU;

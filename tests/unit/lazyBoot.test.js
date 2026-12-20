@@ -17,8 +17,8 @@ describe('drills.js: one lazy chunk for the drills\' loaders (0243)', () => {
   const names = [...main.matchAll(/loadDrill\(mission, [\w[\]]+, ([^,]+?), \(lib\)/g)]
     .flatMap((m) => [...m[1].matchAll(/'(\w+)'/g)].map((n) => n[1]));
 
-  it('main.js names 24 drills, each with a loader here', () => {
-    expect(new Set(names).size).toBe(24);
+  it('main.js names 25 drills (0256: the soft-field landing), each with a loader here', () => {
+    expect(new Set(names).size).toBe(25);
     for (const n of names) expect(typeof drills[n], n).toBe('function');
     expect(Object.keys(drills).sort()).toEqual([...new Set(names)].sort());
   });

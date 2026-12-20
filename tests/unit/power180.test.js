@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  P180_KEY, P180_TEXT, SPOT_M, BEYOND_FT, SPOT_X, SPOT_Z, DOWNWIND_NM, TURN_FT, FLAPS_FT,
+  P180_KEY, P180_TEXT, SPOT_M, BEYOND_FT, SPOT_X, SPOT_Z, DOWNWIND_NM, TURN_FT, KID_TURN_FT, FLAPS_FT,
   createDeadStick, power180Target, deadStickPrompt, spotGeometry, spotScore, deadStickResult, kidGuide, p180Step, landingEnd,
 } from '../../src/power180.js';
 import { gradeLanding } from '../../src/landing.js';
@@ -274,5 +274,36 @@ describe('power-off 180 grade (power180.js deadStickResult)', () => {
     const crash = grade(100, { vsFpm: -800 });
     expect(crash.grade).toBe('CRASH');
     expect(crash.score).toBe(0);
+  });
+});
+
+// Kid's turn at any frame rate (main.js calls kidGuide once a frame; CI's slow runner at 4x warp
+// steps 0.25 s a frame, a 60 fps laptop 1/60 s): the turn's height above the way round, averaged
+// over where the frames fall, is KID_TURN_FT at both, not a frame's drop (~3 ft at 0.25 s) lower.
+describe('power-off 180 Kid guide turn, frame-rate independent', () => {
+  function turnFt(frameS, phase) {
+    const st = createDeadStick(0);
+    const k = 0.514444, gsMps = 68 * k, sinkMps = gsMps / 9.2;
+    const tr = 340 * Math.PI / 180;
+    const sim = { simTime: phase * frameS, iasKts: 68, tasKts: 68, aglFt: 1000, pos: { x: 0, z: 0 }, vel: { x: Math.sin(tr) * gsMps, y: -sinkMps, z: -Math.cos(tr) * gsMps }, flapsIndex: 0, windVec: { x: 0, y: 0, z: 0 }, assist: 'kid' };
+    const p0 = atSpot(-300, -926); // abeam the spot, half a mile east
+    const out = { guideGammaDeg: 0, guideBankDeg: 0 };
+    for (let t = phase * frameS; t < 120; t += frameS) {
+      sim.simTime = t;
+      sim.pos.x = p0.x + sim.vel.x * t; sim.pos.z = p0.z + sim.vel.z * t; sim.aglFt = 1000 - sinkMps * t * M_TO_FT;
+      kidGuide(st, sim, out);
+      if (st.turned) {
+        return spotGeometry({ aglFt: sim.aglFt, x: sim.pos.x, z: sim.pos.z, trackDeg: 340, flaps: 0, windX: 0, windZ: 0, tasMps: 68 * k }).viaFinalFt;
+      }
+    }
+    return NaN;
+  }
+  const mean = (frameS) => { let sum = 0; for (let i = 0; i < 8; i++) sum += turnFt(frameS, i / 8); return sum / 8; };
+  it('turns at KID_TURN_FT within 1 ft on average at 60 fps and at 0.25 s frames', () => {
+    const fast = mean(1 / 60), slow = mean(0.25);
+    console.log(`[power180 kid turn] 1/60 s: ${fast.toFixed(2)} ft, 0.25 s: ${slow.toFixed(2)} ft (KID_TURN_FT ${KID_TURN_FT})`);
+    expect(Math.abs(fast - KID_TURN_FT)).toBeLessThan(1);
+    expect(Math.abs(slow - KID_TURN_FT)).toBeLessThan(1);
+    expect(Math.abs(slow - fast)).toBeLessThan(1);
   });
 });

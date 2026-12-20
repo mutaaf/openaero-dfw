@@ -124,7 +124,8 @@ export function createAudio(sim, onStateChange, caption = () => {}) {
       const interrupt = clock() - gateCallAt > 2.5 && clock() - retardAt > 1.5;
       caption(calloutWord(i), !interrupt);
       if (!say(calloutWord(i), { interrupt })) chirp(587.33, 0.18);
-      if (GPWS_ALT_THRESHOLDS[i] === 20 && sim.throttle > 0.05 && !sim.engineFailed) {
+      // Not on the soft-field landing (0256): a little power through the level-off is its technique (first-timer panel).
+      if (GPWS_ALT_THRESHOLDS[i] === 20 && sim.throttle > 0.05 && !sim.engineFailed && !sim.softLanding) {
         caption('retard', true);
         say('retard', { interrupt: false });
         retardAt = clock();

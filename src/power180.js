@@ -179,7 +179,14 @@ export function kidGuide(st, sim, out) {
     out.guideBankDeg = bankCommandForHeading(g.aimRelDeg);
     if (s.kid && s.aglFt > DS_FLARE_FT && sim.flapsIndex < 3 && g.nextFlapsFt > FLAPS_FT) sim.flapsIndex = sim.flapsIndex < 2 ? 2 : 3;
   } else {
-    if (g.viaFinalFt <= (s.kid ? KID_TURN_FT : TURN_FT) || g.toSpotFt < 0) st.turned = true;
+    // Checked once a frame, a crossing is seen up to a frame late: a 4 fps phone (or CI's slow runner at
+    // 4x warp, 0.25 s a frame) turned ~3 ft lower than a 60 fps laptop, and 3 ft of turn height moves
+    // Kid's touchdown ~100 ft (KID_TURN_FT's note). Turn half a frame early, by the drop over the last
+    // frame, so the turn is the same height on average at any frame rate (tests/unit/power180.test.js).
+    const frameS = sim.simTime - (st.viaT ?? sim.simTime);
+    const leadFt = frameS > 0 && frameS <= 0.5 && st.viaFt != null ? Math.min(10, Math.max(0, (st.viaFt - g.viaFinalFt) / 2)) : 0;
+    st.viaFt = g.viaFinalFt; st.viaT = sim.simTime;
+    if (g.viaFinalFt - leadFt <= (s.kid ? KID_TURN_FT : TURN_FT) || g.toSpotFt < 0) st.turned = true;
     if (s.kid && st.turned && Math.abs(g.aimRelDeg) <= 30 && sim.flapsIndex < 3 && g.nextFlapsFt > FLAPS_FT) sim.flapsIndex = sim.flapsIndex < 2 ? 2 : 3;
     out.guideBankDeg = st.turned ? bankCommandForHeading(g.aimRelDeg) : 0;
   }
