@@ -1444,6 +1444,7 @@ const coachInput = {
   aglFt: 0, vsiFpm: 0, papiWhite: null, throttle: 0, onGround: false, autopilot: false, kid: false,
   iasKts: 0, targetKts: 0, locDots: 0, gearLocked: true, flapsLanding: true, driftDeg: 0, goAround: false,
   stall: null, ds: null, noPower: false, wet: false, bankDeg: 0, bounces: 0, bounceHigh: false,
+  c172: false, betaDeg: 0, stallKts: null, crossM: 0, distM: -1, // the overshoot's (0258)
   rollout: { gsKts: 0, canReverse: false, reverserPos: 0, braking: false },
 };
 const coachVals = { targetKts: 0, flapsDeg: 0 };
@@ -1663,6 +1664,9 @@ function updateCoach(dt) {
       : sim.toCoach ? sim.toCoach.prompt(sim, _euler.x * RAD_TO_DEG, -_euler.z * RAD_TO_DEG) : null;
     coachInput.dsGround = sim.onGround && (sim.engineOut || sim.rto || sim.toCoach || sim.softField || sim.shortTakeoff || sim.xwTakeoff) ? coachInput.ds : null;
     coachInput.bankDeg = -_euler.z * RAD_TO_DEG;
+    // A base-to-final overshoot (0258, overshoot.js): the Cessna's sideslip, its stall where the flaps are, the runway it flies to.
+    coachInput.c172 = sim.aircraftKey === 'c172'; coachInput.betaDeg = sim.betaDeg; coachInput.stallKts = sim.stallKts;
+    coachInput.crossM = sim.activeEnd ? sim.approach.crossM : 0; coachInput.distM = sim.activeEnd ? sim.approach.distM : -1;
     coachInput.driftDeg = sim.gsKts > 30 ? driftAngleDeg((-_euler.y * RAD_TO_DEG + 360) % 360, sim.vel.x, sim.vel.z) : 0;
     // Only while the wheels are up in a counted bounce (landing.js stepBounce): one prompt per hop.
     coachInput.bounces = pendingLanding && bounce.airS >= BOUNCE_MIN_S ? bounce.bounces : 0;

@@ -6,7 +6,7 @@ export const COACH_KEY = 'openaero_coach_v1';
 // one is a go-around, and the Flight Safety Foundation puts "don't try to land" at ~5 ft.
 export const BOUNCE_HIGH_FT = 5;
 
-export const createCoach = () => ({ prompt: null, pending: null, pendingS: 0, flown: false, done: false, doneS: 0 });
+export const createCoach = () => ({ prompt: null, pending: null, pendingS: 0, flown: false, done: false, doneS: 0, os: null });
 
 export function coachSeen(storage) {
   try {

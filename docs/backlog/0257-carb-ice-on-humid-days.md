@@ -1,7 +1,7 @@
 ---
 id: 0257
 title: "Carburetor ice: a humid, cool-to-mild METAR can choke the Cessna's engine until you pull carb heat"
-status: ready
+status: proposed
 priority: P2
 size: M
 lens: authenticity
@@ -43,3 +43,16 @@ are untouched. Only METAR values already fetched; no new host.
 ## Test plan
 tests/unit/carbIce.test.js (bands, accrual, decay, heat); tests/flight/carbIce.test.js (headless C172 at glide power on a
 humid METAR loses power, recovers with heat); e2e: the control toggles with no console error.
+
+## Builder note (2026-12-20): demoted, the game's Cessna has no carburetor
+The game flies a Cessna 172S (src/aircraft.js `c172`), whose Lycoming IO-360-L2A is **fuel injected** (172S POH,
+befa.org copy read with `pdftotext -layout`: Section 1 "horizontally opposed, fuel injected"; Section 7 p. 7-22 "Air
+Induction System": an air filter, a spring-loaded **alternate air door** (~10% power loss at full throttle) and a fuel/air
+control unit, no carburetor and no carb heat control). Its only engine-icing items are Section 3's "Inadvertent Icing
+Encounter": ice on the intake filter or, "in extremely rare instances", the fuel injection air reference tubes, handled by
+moving the throttle for maximum RPM. Building a carb heat control and carb ice on this airframe would teach a procedure
+the airplane does not have. The SAIB CE-09-35 the ticket cites was read (caa.lk copy): it gives no numeric chart in text,
+only the PHAK figure. Ways forward for the operator or Scout: (a) drop it; (b) re-scope to the 172S's real induction
+icing (filter ice in visible moisture below freezing: alternate air, throttle for max RPM), a rarer event; (c) a
+carbureted Cessna (172N/P, O-320) as a separate airframe, which is breadth AGENTS.md says to weigh against depth. Not
+re-promotable without a "Way forward chosen" section (LESSONS 2026-12-03).

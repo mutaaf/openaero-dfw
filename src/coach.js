@@ -9,6 +9,7 @@ export const COACH_MISSION = 'kdfw_35c_final';
 // The parts main.js needs at boot (the stored seen flag, the coach's state, the bounce height) are coachPrefs.js's,
 // so the words and the state machine here are a lazy chunk (0243); they are re-exported for the drills and tests.
 export { COACH_KEY, BOUNCE_HIGH_FT, createCoach, coachSeen, markCoachSeen } from './coachPrefs.js';
+import { OS_TEXT, OS_RANK, createOvershoot, overshootStep } from './overshoot.js';
 // A same-or-lower-rank prompt replaces the current one only after its condition has held
 // this long (debounce: a one-frame PAPI blip near a lamp boundary changes nothing).
 export const COACH_MIN_HOLD_S = 1.5;
@@ -44,6 +45,7 @@ export const COACH_PROMPTS = {
   bounceGa: 'Bounced again: go around! Full power',
   bounceHigh: 'Big bounce: go around! Full power', // AFH: a severe bounce is not saved
   bounceKid: 'Bounced! Let go: the plane lands itself', // Kid: the autothrottle has the power
+  ...OS_TEXT, // a base-to-final overshoot's skid and a slow, banked turn (0258, overshoot.js)
 };
 // The drills' own prompts are worded and ranked in their lazy chunks (no boot bytes), which
 // add their words to DRILL_TEXT and their ranks to RANK when they load: the go-around's ga*
@@ -55,7 +57,7 @@ export const DRILL_TEXT = {};
 export const RANK = {
   papi: 1, wet: 1, high: 1, low: 1, kid: 1, fast: 1, offLeft: 1, offRight: 1,
   slow: 2, flaps: 2, sink: 2, gear: 3, flare: 3, decrab: 3, idle: 4,
-  done: 5, brake: 5, reverse: 5, stow: 5, stopped: 6, bounce: 5, bounceGa: 5, bounceHigh: 5, bounceKid: 5,
+  done: 5, brake: 5, reverse: 5, stow: 5, stopped: 6, bounce: 5, bounceGa: 5, bounceHigh: 5, bounceKid: 5, ...OS_RANK,
 };
 
 // On a touch screen the keys are buttons (a drill's chunk adds its own, e.g. windshear.js).
@@ -179,6 +181,8 @@ export function stepCoach(c, s, dt) {
   }
   if (!s.onGround) c.flown = true;
   else if (c.flown) { c.done = true; c.prompt = 'done'; c.doneS = 0; return c; }
-  settle(c, coachTarget(s), dt);
+  // A base-to-final overshoot (0258) speaks over every final's and drill's words: a skid low in a turn is the
+  // cross-controlled stall's set-up (overshoot.js). c.os is createCoach's, so a new flight re-arms its once-per-approach line.
+  settle(c, overshootStep(c.os ??= createOvershoot(), s, dt) ?? coachTarget(s), dt);
   return c;
 }
