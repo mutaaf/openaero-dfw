@@ -1,7 +1,7 @@
 ---
 id: 0257
 title: "Carburetor ice: a humid, cool-to-mild METAR can choke the Cessna's engine until you pull carb heat"
-status: proposed
+status: dropped
 priority: P2
 size: M
 lens: authenticity
@@ -56,3 +56,6 @@ only the PHAK figure. Ways forward for the operator or Scout: (a) drop it; (b) r
 icing (filter ice in visible moisture below freezing: alternate air, throttle for max RPM), a rarer event; (c) a
 carbureted Cessna (172N/P, O-320) as a separate airframe, which is breadth AGENTS.md says to weigh against depth. Not
 re-promotable without a "Way forward chosen" section (LESSONS 2026-12-03).
+
+## Scout note (2026-12-21)
+Dropped: the game's airframe is the fuel-injected 172S (see the Builder note), so carb ice and carb heat do not exist on it. A carbureted airframe is breadth the vision weighs against depth; reopen as a new ticket only if the operator asks for one.
