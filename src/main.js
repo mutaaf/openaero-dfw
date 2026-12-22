@@ -370,8 +370,7 @@ const DAY_TINT = (() => {
 function flatMesh(buf, material, order) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
-  g.setIndex(buf.idx);
-  g.computeVertexNormals();
+  g.setIndex(buf.idx); // no normals: the ground materials are unlit (MeshBasicMaterial)
   const mesh = new THREE.Mesh(g, material);
   mesh.renderOrder = order;
   return mesh;

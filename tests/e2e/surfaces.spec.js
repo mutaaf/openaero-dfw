@@ -115,8 +115,12 @@ test('full left vs full right stick moves the Cessna\'s ailerons in the chase vi
   const sum = (d) => d.left + d.right;
   expect(sum(moved)).toBeGreaterThan(3 * sum(still) + 30);
   expect(Math.min(moved.left, moved.right)).toBeGreaterThan(5); // both wings, not one
-  // The ground at the camera's feet holds still (0259): the runway decal wins over the imagery
-  // at any distance, so the same stick twice draws the same near ground.
+  // The ground at the camera's feet holds still (0259): with the runway on the ground model the
+  // decal beats the imagery under the 12 m chase, so neither the same stick twice nor a stick
+  // change (which nudges the airplane) redraws the near ground. Measured 0 and 0 in 9 of 9 runs;
+  // before, the still pair read 0-101. The ailerons are above this strip, so a ground flicker can
+  // no longer pass for aileron pixels in `moved`.
   expect(still.bottom).toBeLessThanOrEqual(5);
+  expect(moved.bottom).toBeLessThanOrEqual(5);
   expect(errors).toEqual([]);
 });

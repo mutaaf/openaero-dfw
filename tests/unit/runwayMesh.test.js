@@ -43,10 +43,18 @@ describe('runway surface follows the ground model (0259)', () => {
     const r = RUNWAYS_GEOM.find((g) => g.ends.includes('KDFW_35C'));
     const buf = { pos: [], idx: [] };
     pushQuad(buf, r.cx, r.cz, rotOf(r), r.widthM / 2 - 1, 0, 0.9, r.lengthM, ground.heightAt);
-    const cells = Math.ceil(r.lengthM / RUNWAY_CELL_M);
-    expect(buf.pos.length / 3).toBe(2 * (cells + 1));
-    expect(buf.idx.length).toBe(cells * 6);
+    const cells = buf.idx.length / 6;
+    expect(buf.pos.length / 3).toBe(2 * (cells + 1)); // one cell across
+    expect(cells).toBeGreaterThan(1);
+    expect(cells).toBeLessThanOrEqual(Math.ceil(r.lengthM / RUNWAY_CELL_M));
     expect(worstGap(buf)).toBeLessThan(0.01);
+  });
+
+  it('stays one quad where the ground is one plane (KDAL 13R/31L stands alone)', () => {
+    const r = RUNWAYS_GEOM.find((g) => g.ends.includes('KDAL_13R'));
+    const buf = { pos: [], idx: [] };
+    pushQuad(buf, r.cx, r.cz, rotOf(r), 0, 0, r.widthM, r.lengthM, ground.heightAt);
+    expect(buf.idx.length).toBe(6);
   });
 
   it('keeps the quad where it was: corners at the rotated, translated rectangle', () => {

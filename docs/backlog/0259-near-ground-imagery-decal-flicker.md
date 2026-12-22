@@ -51,6 +51,7 @@ pad reaches 35C; crossing runways average), so the one flat quad per runway sat 
 the draped imagery on 35C and 1.26 m over it where 13L crosses the 17s; no polygon offset can win
 that. The idle pair alone was already still (0 bottom-eighth pixels in 6 pairs); the flicker came
 with the spec's stick changes, which nudge the airplane. Fix: `src/runwayMesh.js` cuts every runway
-quad into <= 20 m cells with each corner on `heightAt` (worst gap 7 mm, unit-tested); the polygon
+quad into the coarsest grid (down to 20 m cells) with each corner on `heightAt` that stays within 5 mm of it
+(unit-tested; the z18 imagery chord is within ~1.5 cm, so the polygon offset now wins over centimetres); the polygon
 offsets and near plane are unchanged. Measured with surfaces.spec at full frame: still-pair bottom
 eighth 0-101 before, 0 in 9 of 9 runs after.
