@@ -1,12 +1,12 @@
 ---
 id: 0259
 title: No green/asphalt flicker on the ground just ahead of the chase camera (runway decal vs z18 imagery)
-status: ready
+status: shipped
 priority: P2
 size: S
 lens: tech-health
 created: 2026-12-22
-pr:
+pr: 427
 ---
 
 ## Why
@@ -29,13 +29,13 @@ needed, the camera near plane / `logarithmicDepthBuffer` choice. Try in order, k
 Do not touch the Google photoreal path or `src/worker/`. Record the measured before/after in the PR.
 
 ## Acceptance criteria
-- [ ] With the Cessna on 35C idle, brakes on, 12 m chase, two frames 1 s apart with the world settled differ
+- [x] With the Cessna on 35C idle, brakes on, 12 m chase, two frames 1 s apart with the world settled differ
       in at most 5 sampled pixels in the bottom eighth (before: up to 1175).
-- [ ] `surfaces.spec.js` no longer needs to skip the bottom eighth: its diff covers the full frame and the
+- [x] `surfaces.spec.js` no longer needs to skip the bottom eighth: its diff covers the full frame and the
       still pair stays under its existing floor.
-- [ ] No new z-fighting of runway markings vs runway surface at 1,000 ft, 5 NM final and 390x844 (screenshots
+- [x] No new z-fighting of runway markings vs runway surface at 1,000 ft, 5 NM final and 390x844 (screenshots
       compared by eye in the PR, markings still drawn over the asphalt).
-- [ ] No frame-time regression (e2e perf probe within budget); no new allocations per frame.
+- [x] No frame-time regression (e2e perf probe within budget); no new allocations per frame.
 
 ## Test plan
 e2e: extend `tests/e2e/surfaces.spec.js` (or a small new spec) to count differing pixels in the bottom eighth
@@ -44,3 +44,14 @@ between two settled frames (wait for `terrain.pending === 0` and unchanged trian
 
 ## Out of scope
 Photoreal 3D tiles, shadows (0190), runway markings design.
+
+## Builder note (2026-12-22)
+The cause was not depth precision. `ground.heightAt` blends neighbouring runways' pad planes (35L's
+pad reaches 35C; crossing runways average), so the one flat quad per runway sat up to 0.94 m under
+the draped imagery on 35C and 1.26 m over it where 13L crosses the 17s; no polygon offset can win
+that. The idle pair alone was already still (0 bottom-eighth pixels in 6 pairs); the flicker came
+with the spec's stick changes, which nudge the airplane. Fix: `src/runwayMesh.js` cuts every runway
+quad into the coarsest grid (down to 20 m cells) with each corner on `heightAt` that stays within 5 mm of it
+(unit-tested; the z18 imagery chord is within ~1.5 cm, so the polygon offset now wins over centimetres); the polygon
+offsets and near plane are unchanged. Measured with surfaces.spec at full frame: still-pair bottom
+eighth 0-101 before, 0 in 9 of 9 runs after.

@@ -41,16 +41,21 @@ function diff(page, a, b) {
       return ctx.getImageData(0, 0, img.width, img.height);
     };
     const [x, y] = [await load(a), await load(b)];
-    const out = { left: 0, right: 0 };
-    // Not the bottom eighth: the ground a few metres in front of the 12 m chase camera, where the
-    // z18 imagery and the runway decal trade pixels (green vs asphalt) when the camera moves a
-    // hundredth of a millimetre as the idling airplane settles on its struts. Between two frames
-    // of the same stick it read 0-1175 sampled pixels there (2026-12-16); the ailerons sit at
-    // 480-520 of 720 and the prop at ~440, all above it.
-    for (let j = 0; j < x.height * 7 / 8; j += 4) for (let i = 0; i < x.width; i += 4) {
+    // The whole frame (0259). `bottom` also counts the bottom eighth on its own: the ground a few
+    // metres in front of the 12 m chase camera, where the imagery and the runway decal used to
+    // trade pixels (green vs asphalt) between two frames of the same stick: 0-1175 sampled pixels
+    // (2026-12-16), so this diff skipped that strip. Not depth precision: the one flat quad per
+    // runway sat up to 0.94 m under the imagery on 35C where 35L's pad blends in (runwayMesh.js);
+    // with the runway on the ground model it read 0 in 9 of 9 runs. The ailerons sit at 480-520 of
+    // 720 and the prop at ~440, all above it.
+    const out = { left: 0, right: 0, bottom: 0 };
+    for (let j = 0; j < x.height; j += 4) for (let i = 0; i < x.width; i += 4) {
       const k = (j * x.width + i) * 4;
       const d = Math.abs(x.data[k] - y.data[k]) + Math.abs(x.data[k + 1] - y.data[k + 1]) + Math.abs(x.data[k + 2] - y.data[k + 2]);
-      if (d > 40) out[i < x.width / 2 ? 'left' : 'right']++;
+      if (d > 40) {
+        out[i < x.width / 2 ? 'left' : 'right']++;
+        if (j >= x.height * 7 / 8) out.bottom++;
+      }
     }
     return out;
   }, [a, b]);
@@ -105,9 +110,17 @@ test('full left vs full right stick moves the Cessna\'s ailerons in the chase vi
   // ~160 on CI (an AoA badge flickering "-0.0°"/"0.0°" shifted the top bar's line, and other
   // live text ticks); the 3D scene alone at 48 m: moved 41-270 (41-44 on CI, red), still 0-14;
   // zoomed to 12 m (2026-11-06): moved 216-236, still 0-7; with z18 ground under it (0249) and
-  // no settle, moved 1600-2700 and still 12-1009 (red on CI and here, 2026-12-16).
+  // no settle, moved 1600-2700 and still 12-1009 (red on CI and here, 2026-12-16); full frame with
+  // the runway on the ground model (0259): moved 241-247, still 1-10, bottom eighth 0.
   const sum = (d) => d.left + d.right;
   expect(sum(moved)).toBeGreaterThan(3 * sum(still) + 30);
   expect(Math.min(moved.left, moved.right)).toBeGreaterThan(5); // both wings, not one
+  // The ground at the camera's feet holds still (0259): with the runway on the ground model the
+  // decal beats the imagery under the 12 m chase, so neither the same stick twice nor a stick
+  // change (which nudges the airplane) redraws the near ground. Measured 0 and 0 in 9 of 9 runs;
+  // before, the still pair read 0-101. The ailerons are above this strip, so a ground flicker can
+  // no longer pass for aileron pixels in `moved`.
+  expect(still.bottom).toBeLessThanOrEqual(5);
+  expect(moved.bottom).toBeLessThanOrEqual(5);
   expect(errors).toEqual([]);
 });

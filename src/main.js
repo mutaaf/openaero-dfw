@@ -62,6 +62,7 @@ import { radioAltitudeM } from './gear.js';
 import { seedSystems, stepSystems, gearLocked, gearInTransit, systemsOf, AUTOBRAKE_LABELS } from './systems.js';
 import { createResScale, stepResScale, resetResScale } from './resScale.js';
 import { createCaption, plainCaption, captionWords } from './captions.js';
+import { pushQuad as pushGroundQuad } from './runwayMesh.js';
 // The drills' loaders (drills.js, 0243): fetched as this module starts, so it is here before boot's first
 // loadScenario and a deep-linked drill's chunk waits on no extra round trip (a failed fetch is tried again).
 let drillsChunk = import('./drills.js');
@@ -363,37 +364,29 @@ const DAY_TINT = (() => {
   return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
 })();
 
-// Append an axis-aligned quad (in a runway's local frame) to a flat position array,
-// rotated by `rot` around Y and translated to (ox, oz). y is the height above ground.
-function pushQuad(arr, ox, oz, rot, lx, lz, w, l, y) {
-  const c = Math.cos(rot), s = Math.sin(rot);
-  const pts = [[lx - w / 2, lz - l / 2], [lx + w / 2, lz - l / 2], [lx + w / 2, lz + l / 2], [lx - w / 2, lz + l / 2]];
-  const world = pts.map(([px, pz]) => [ox + px * c + pz * s, oz - px * s + pz * c]);
-  for (const i of [0, 2, 1, 0, 3, 2]) arr.push(world[i][0], y, world[i][1]);
-}
-
-// Runway surfaces sit on the ground model, which on a runway is the plane through its
-// surveyed end elevations (so the quads follow the real slope; no DEM needed).
-function flatMesh(positions, material, order) {
-  for (let i = 0; i < positions.length; i += 3) positions[i + 1] += ground.heightAt(positions[i], positions[i + 2]);
+// Runway surfaces lie on the ground model: every quad is a grid whose corners sit on
+// ground.heightAt (runwayMesh.js, 0259), so the asphalt meets the draped imagery and the wheels
+// even where neighbouring runways' pads blend their planes.
+function flatMesh(buf, material, order) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  g.computeVertexNormals();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
+  g.setIndex(buf.idx); // no normals: the ground materials are unlit (MeshBasicMaterial)
   const mesh = new THREE.Mesh(g, material);
   mesh.renderOrder = order;
   return mesh;
 }
 
 function buildRunways() {
-  const surface = [];
-  const marks = [];
+  const surface = { pos: [], idx: [] };
+  const marks = { pos: [], idx: [] };
+  const pushQuad = (buf, ox, oz, rot, lx, lz, w, l) => pushGroundQuad(buf, ox, oz, rot, lx, lz, w, l, ground.heightAt);
   for (const r of RUNWAYS_GEOM) {
     // Local frame: +Z runs from the le end towards the he end (along the le heading).
     const rot = Math.PI - r.hdgT * DEG_TO_RAD;
     const half = r.lengthM / 2;
-    pushQuad(surface, r.cx, r.cz, rot, 0, 0, r.widthM, r.lengthM, 0);
+    pushQuad(surface, r.cx, r.cz, rot, 0, 0, r.widthM, r.lengthM);
     // Centreline: 120 ft stripes with 80 ft gaps.
-    for (let z = -half + 120; z < half - 120; z += 61) pushQuad(marks, r.cx, r.cz, rot, 0, z, 0.9, 36.6, 0);
+    for (let z = -half + 120; z < half - 120; z += 61) pushQuad(marks, r.cx, r.cz, rot, 0, z, 0.9, 36.6);
     // Each end: piano keys at the landing threshold, aiming-point bars, side stripes.
     r.ends.forEach((id, i) => {
       const e = runwayEndById(id);
@@ -403,14 +396,14 @@ function buildRunways() {
       const keyW = 1.8, keys = Math.max(4, Math.floor((r.widthM - 6) / 3.6));
       for (let k = 0; k < keys; k++) {
         const x = -((keys - 1) * 3.6) / 2 + k * 3.6;
-        pushQuad(marks, r.cx, r.cz, rot, x, thrZ + inward * 26, keyW, 45, 0);
+        pushQuad(marks, r.cx, r.cz, rot, x, thrZ + inward * 26, keyW, 45);
       }
-      pushQuad(marks, r.cx, r.cz, rot, 0, thrZ + inward * 1.5, r.widthM - 2, 3, 0); // threshold bar
+      pushQuad(marks, r.cx, r.cz, rot, 0, thrZ + inward * 1.5, r.widthM - 2, 3); // threshold bar
       for (const side of [-1, 1]) {
-        pushQuad(marks, r.cx, r.cz, rot, side * r.widthM * 0.22, thrZ + inward * (AIM_POINT_M + 22), 9, 45, 0);
+        pushQuad(marks, r.cx, r.cz, rot, side * r.widthM * 0.22, thrZ + inward * (AIM_POINT_M + 22), 9, 45);
       }
     });
-    for (const side of [-1, 1]) pushQuad(marks, r.cx, r.cz, rot, side * (r.widthM / 2 - 1), 0, 0.9, r.lengthM, 0);
+    for (const side of [-1, 1]) pushQuad(marks, r.cx, r.cz, rot, side * (r.widthM / 2 - 1), 0, 0.9, r.lengthM);
   }
   runwayMeshes.push(flatMesh(surface, groundMaterial({ color: 0x1c2029 }, GROUND_ORDER.runway, 'runway'), GROUND_ORDER.runway));
   scene.add(runwayMeshes[0]);
