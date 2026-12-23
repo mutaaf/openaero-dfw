@@ -48,4 +48,16 @@ describe('standard-rate turn, AIM P/CG: 3°/s, a full circle in 2 minutes (valid
     expect(r.rateDegS).toBeGreaterThan(STD_RATE * 0.95);
     expect(r.rateDegS).toBeLessThan(STD_RATE * 1.05);
   });
+
+  // Added 2026-12-23: same AIM definition, third airframe (the F-16 is the only one with a
+  // jet at 300+ kt, where a TAS or heading-unwrap slip would show as a rate error well beyond the 5% band).
+  it('F-16C, 300 KIAS, 10,000 ft: its standard-rate bank (~44°, tan(bank) = rate × TAS / g) turns 3°/s within 5%', () => {
+    const { bank, r } = standardRate(AIRCRAFT_DATABASE.f16, 300, { altM: 10000 / M_TO_FT, throttle: 0.8 });
+    expect(bank).toBeGreaterThan(40);
+    expect(bank).toBeLessThan(48);
+    expect(Math.abs(r.ballG)).toBeLessThan(0.02);
+    expect(Math.abs(r.bankDeg - bank)).toBeLessThan(2);
+    expect(r.rateDegS).toBeGreaterThan(STD_RATE * 0.95);
+    expect(r.rateDegS).toBeLessThan(STD_RATE * 1.05);
+  });
 });
