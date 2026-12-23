@@ -1,7 +1,7 @@
 ---
 id: 0158
 title: The F-16 at Kid and Learner holds the centreline on a rollout in 25 kt of crosswind
-status: ready
+status: proposed
 priority: P2
 size: M
 lens: player-feel
@@ -67,3 +67,6 @@ differential braking, neither of which the game has.
 2. Then the F-16: steerDeg 32 (cited) with NWS engaged only below taxi speed (a number still needs a source; the
    AFMAN 11-2F-16 v3 is the likely one, 403 here), and the Kid/Learner hold on the rudder (and, if modelled,
    per-main differential braking) above it.
+
+## Back to proposed (Builder, 2026-12-23)
+The 2026-11-14 findings ask the Scout to re-scope this to size L (per-wheel tyre side force at the axles, which touches every aircraft's ground cards) and still need a source for the NWS taxi-speed cutoff. Neither has happened. Per the 2026-12-03 lesson, a re-promotion with an open hold goes back to proposed with no build. To promote it again, add a "Way forward chosen" section or commit the source.

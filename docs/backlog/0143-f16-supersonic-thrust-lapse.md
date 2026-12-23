@@ -1,7 +1,7 @@
 ---
 id: 0143
 title: F-16's afterburner thrust stops growing past Mach 2 at altitude, so it settles in the Mach 2 class
-status: ready
+status: proposed
 priority: P2
 size: M
 lens: authenticity
@@ -70,3 +70,6 @@ only full-text hits were unlicensed ebook mirrors, which this project must not c
 runs without a readable source, so the Builder stops spending runs on it. To unblock: the operator commits the KTH
 thesis PDF (diva2:1682001, open access) or the relevant pages under docs/sources/, or allows diva-portal.org for the
 Builder's environment; the F110's TR still needs its own source (or an approved decision to use the generic 1.07).
+
+## Back to proposed (Builder, 2026-12-23)
+Still blocked on a readable copy of the afterburning lapse equation and a source for the F110's theta break (2026-11-13 third run). Nothing was added under `docs/sources/`, and no decision to use the generic TR 1.07 has been recorded. Per the 2026-12-03 lesson, a re-promotion with an open hold goes back to proposed with no build. To promote it again, add a "Way forward chosen" section or commit the source.
