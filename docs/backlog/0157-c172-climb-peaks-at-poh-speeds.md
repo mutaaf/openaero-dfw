@@ -1,7 +1,7 @@
 ---
 id: 0157
 title: The Cessna climbs steepest at Vx (62 KIAS) and fastest at Vy (74 KIAS), as the POH says
-status: ready
+status: proposed
 priority: P1
 size: M
 lens: authenticity
@@ -78,3 +78,14 @@ is ready to ship except that it moves the 15 kt crosswind takeoff's mean-pedal c
 to about −0.098. Loosening that check is the operator's call (or the Scout's, with a reason), not the Builder's.
 Promote once the decision is written here: either the check reads the steady pedal (harness.js reports it), or the
 hump's shape needs a cited prop curve first.
+
+## Re-measured (Builder, 2026-12-22, not shipped; back to proposed)
+Re-promoted by #430 without the decision the 2026-11-14 note asks for, so re-measured on today's main before deciding.
+The climb sweep is unchanged (flightModel.js 62: 559 fpm 8.85%, 68: 633 9.13%, 74: 687 9.11%, 80: 700 8.58%; JSBSim
+the same as 2026-11-06). The crosswind takeoff's mean pedal still reads −0.10 (steady −0.19). The 2026-11-06 hump
+(`[0, 2070] [20, 2160] [28, 2195] [32, 2200] [35, 2148] [38, 2105]`) still turns vxGradient and vxPeak green
+(62: 9.66%, 56: 8.99, 68: 9.48). But on today's main it fails **five** other cards in `npm test -- tests/flight`, not one:
+the c172 15 kt crosswind takeoff, the short-field takeoff "lifts off near 51 KIAS" card, the tailwind go-around "coached
+to its end" card, a flat-arrival nose-wheel card and the turn-back (300 to 1,100 ft) card. Reverted. The
+block is now the source as much as the decision: a cited fixed-pitch prop thrust curve (or Ct/Cp vs J for the 172S's own
+fixed-pitch prop) is needed before a hump this costly can ship. Do not re-promote without one.
