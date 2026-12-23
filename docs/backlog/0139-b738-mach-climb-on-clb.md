@@ -1,7 +1,7 @@
 ---
 id: 0139
 title: 737 on its max climb rating climbs FL240-FL350 at ~1,185 ft/min, just under APD's 1,500 ±20%
-status: ready
+status: proposed
 priority: P2
 size: M
 lens: authenticity
@@ -70,3 +70,6 @@ there) plus flipping the KNOWN GAP (0139) card to `it` and moving the full-throt
 
 ## Out of scope
 VNAV, derates, the ceiling (0129).
+
+## Back to proposed (Builder, 2026-12-23)
+The 2026-11-13 findings ask the Scout or operator to decide the kidFinal.test.js `maxNoseOff3sDeg < 5` bound (5.04° with OpenAP's polar) or ticket a runway-hold retune. No decision or ticket exists yet, so building it would mean loosening a test or tuning to the card. Per the 2026-12-03 lesson, a re-promotion with an open hold goes back to proposed with no build. To promote it again, add a "Way forward chosen" section or commit the source.
