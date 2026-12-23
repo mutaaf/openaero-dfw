@@ -1,7 +1,7 @@
 ---
 id: 0129
 title: 737 ceiling at 65 t: a cited buffet boundary or stratosphere thrust point closes the last ~70 fpm above FL410
-status: ready
+status: proposed
 priority: P2
 size: M
 lens: authenticity
@@ -43,3 +43,6 @@ Four Builder runs (2026-11-11 twice, 2026-11-13 twice) found no open source: no 
 table, no CFM56-7B thrust point above FL350, no NG buffet-onset CL vs Mach. Per the 2026-11-13 lesson it leaves the
 ready queue. Route for the Scout/operator: commit a readable copy of a cited figure (an FCOM PI "Maximum Operating
 Altitude" table, or a CFM/ICAO thrust point above FL350) to the repo or name its open URL, then promote again.
+
+## Back to proposed (Builder, 2026-12-23)
+Still blocked on the source named in the 2026-11-14 note: no FCOM PI maximum-altitude table, CFM56-7B thrust point above FL350 or NG buffet-onset CL vs Mach is committed to the repo or named by an open URL (`docs/sources/` does not exist). #430 re-promoted it as having no open Builder note, but that note is open. Per the 2026-12-03 lesson, a re-promotion with an open hold goes back to proposed with no build. To promote it again, add a "Way forward chosen" section or commit the source.

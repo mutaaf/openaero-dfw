@@ -1,7 +1,7 @@
 ---
 id: 0163
 title: The F-16 flies its final on-speed, 13° AoA, as its HUD bracket asks
-status: ready
+status: proposed
 priority: P1
 size: M
 lens: authenticity
@@ -61,3 +61,6 @@ from a source: the flaperons' span stations and chord ratio, and the gear-down d
 look with typical inputs (cf/c ~0.22, flapped area ~55%, CLα 3.6) gives ΔCL ~0.3, right at the ~0.27 edge above, so the
 estimate's inputs decide the card; it is not a sure close. Decide whether a computed (not measured) increment is
 acceptable before re-promoting.
+
+## Back to proposed (Builder, 2026-12-23)
+The 2026-11-13 note asks for a decision on whether a computed (DATCOM-style) flaperon increment is acceptable before re-promoting, and the estimate's inputs (span stations, chord ratio, droop) each still need a source. No decision is recorded. Per the 2026-12-03 lesson, a re-promotion with an open hold goes back to proposed with no build. To promote it again, add a "Way forward chosen" section or commit the source.

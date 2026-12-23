@@ -1,12 +1,12 @@
 ---
 id: 0260
 title: The low-ceiling ILS spec's spawn-airspeed check stops failing on a slow runner
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: tech-health
 created: 2026-12-22
-pr:
+pr: 429
 ---
 
 ## Why
