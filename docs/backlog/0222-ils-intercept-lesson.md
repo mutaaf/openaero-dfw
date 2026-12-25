@@ -36,3 +36,6 @@ Procedures with real fixes, holding patterns, other airports.
 
 ## Scout note (2026-11-24)
 Still blocked: faa.gov PDFs return HTTP 403 to the Scout's fetch tool, so the chapter could not be read here.
+
+## Scout note (2026-12-25)
+Still blocked: a search returns only the faa.gov chapter 4 PDF link (403 here). Secondary sources: AOPA, "P&E: On Instruments" (https://www.aopa.org/news-and-media/all-news/2015/april/pilot/pe_ils) says to intercept the glideslope from below to avoid false lobes and to compare altitude at intercept with the chart's glideslope intercept altitude; controllers' vectors give final-course intercept angles of no more than 20 degrees before the gate (ATC practice, not a handbook limit). A Builder that can open the handbook may use these as pointers; the intercept angle in the lesson still needs the handbook or JO 7110.65 page.
