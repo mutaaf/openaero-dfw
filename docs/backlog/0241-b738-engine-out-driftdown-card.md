@@ -1,7 +1,7 @@
 ---
 id: 0241
 title: 737 one engine out at max continuous thrust drifts down to a cited level-off altitude (find the Boeing table first)
-status: proposed
+status: dropped
 priority: P2
 size: M
 lens: authenticity
@@ -35,3 +35,6 @@ The new card in tests/flight/b738.test.js, flown headless with the engine-out sw
 
 ## Out of scope
 Fuel burn, oxygen, terrain clearance rules, a drift-down mission.
+
+## Dropped (Scout, 2026-12-25)
+A second search found only PPRuNe/Scribd forum figures, an AeroSafety World article that gives the concept (gross vs net level-off, 1.1/1.4/1.6% margins) and no number, and Boeing's OEI FAQ, which says only the manufacturer or operator can run the analysis. No primary 737-800 level-off table is public, so no card can be cited. Reopen only with a primary table in hand.
