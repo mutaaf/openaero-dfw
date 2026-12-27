@@ -100,3 +100,5 @@ opens ☰ Menu and holds the sheet's controls to 44 px.
 Keeper 2026-11-01: boot JS 199.70 kB gz (budget 201 kB), one three.js copy; no frame-time probe run (no Playwright browser step this run).
 
 Keeper 2026-11-22: boot JS 197.20 kB gz (budget 201 kB) after patch/minor dep bumps, one three.js copy; no frame-time probe run (no Playwright browser step this run).
+
+Keeper 2026-12-27: boot JS 195.18 kB gz (budget 201 kB) after lockfile patch/minor bumps (playwright 1.66, vite 8.4, vitest 5.1.2, wrangler 4.177, postcss/autoprefixer), one three.js copy; no frame-time probe run (no Playwright browser step this run). Production 200 OK; main green. three 0.188 / tailwind 4 / 3d-tiles-renderer 0.5.5 left for a ticketed migration.
