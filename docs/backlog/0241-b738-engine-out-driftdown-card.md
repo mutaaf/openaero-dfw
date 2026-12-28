@@ -35,3 +35,6 @@ The new card in tests/flight/b738.test.js, flown headless with the engine-out sw
 
 ## Out of scope
 Fuel burn, oxygen, terrain clearance rules, a drift-down mission.
+
+## Scout note (2026-12-28)
+The Boeing OEI URL above now redirects (301) to http://www.boeing.com/content/dam/boeing/boeingdotcom/commercial/airports/faqs/oei.pdf, which returns 404. Still no primary figure in hand: stays `proposed`. Try an FCOM/QRH or EASA TCDS-adjacent table before dropping.

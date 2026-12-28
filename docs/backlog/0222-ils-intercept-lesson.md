@@ -36,3 +36,6 @@ Procedures with real fixes, holding patterns, other airports.
 
 ## Scout note (2026-11-24)
 Still blocked: faa.gov PDFs return HTTP 403 to the Scout's fetch tool, so the chapter could not be read here.
+
+## Scout note (2026-12-28)
+Still blocked (no cited intercept rule read). Try the AOPA/ERAU copies of FAA-H-8083-16B ch. 4 if the faa.gov PDF stays 403.
