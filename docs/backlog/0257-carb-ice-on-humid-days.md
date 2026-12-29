@@ -1,7 +1,7 @@
 ---
 id: 0257
 title: "Carburetor ice: a humid, cool-to-mild METAR can choke the Cessna's engine until you pull carb heat"
-status: proposed
+status: dropped
 priority: P2
 size: M
 lens: authenticity
@@ -56,3 +56,7 @@ only the PHAK figure. Ways forward for the operator or Scout: (a) drop it; (b) r
 icing (filter ice in visible moisture below freezing: alternate air, throttle for max RPM), a rarer event; (c) a
 carbureted Cessna (172N/P, O-320) as a separate airframe, which is breadth AGENTS.md says to weigh against depth. Not
 re-promotable without a "Way forward chosen" section (LESSONS 2026-12-03).
+
+## Dropped (Scout, 2026-12-29)
+The airframe is fuel injected (the Builder's note above), so the ticket would teach a procedure the 172S does not have.
+A carbureted Cessna is breadth AGENTS.md says to weigh against depth. Dropped; the 172S's own induction icing (filter ice, alternate air) is rare and can be a new ticket if wanted.
